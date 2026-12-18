@@ -4,7 +4,9 @@ from contextlib import contextmanager, asynccontextmanager
 from urllib.parse import urlencode, urlsplit
 from email.utils import getaddresses
 from fastapi import FastAPI, HTTPException, Request, Response, Depends
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
+from input_guard import JsonGuard
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
@@ -187,6 +189,20 @@ async def lifespan(app):
             if active:logging.getLogger(__name__).warning("Shutdown: %d background worker(s) did not exit before the grace limit",active)
         await asyncio.to_thread(join_workers)
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+def json_limit(path):
+    # Attachments are arbitrary bytes, even if the selected file contains JSON.
+    if re.fullmatch(r'/api/drafts/[^/]+/(?:attachments|uploads/[^/]+/chunk)',path):
+        return None
+    # A large escaped Unicode draft/template plus its stationery needs headroom.
+    if re.fullmatch(r'/api/(?:drafts|templates)(?:/[^/]+)?|/api/send',path):
+        return 12*1024*1024
+    if path.startswith(('/api/login','/api/security/','/api/admin/users/')):
+        return 16384
+    return 1024*1024
+app.add_middleware(JsonGuard, limits=json_limit)
+@app.exception_handler(RequestValidationError)
+async def invalid_fields(req, exc):
+    return JSONResponse({'detail':'Invalid request fields'},status_code=422)
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 @app.middleware('http')
 async def guard(req,call_next):
@@ -206,7 +222,8 @@ async def guard(req,call_next):
         path=req.url.path
         if path in ('/api/login','/api/login/verify','/api/security/password') or path.startswith('/api/security/totp/') or (req.method=='POST' and (path=='/api/users' or re.fullmatch(r'/api/admin/users/[^/]+/(state|password)',path))):
             return Response('Account credentials are managed by Skyski Console',status_code=403,headers={'Cache-Control':'no-store'})
-    if req.method not in ('GET','HEAD','OPTIONS') and (req.headers.get('X-Inbox-Request')!='1' or (req.headers.get('origin') and req.headers['origin']!=PUBLIC)):
+    origins=req.headers.getlist('origin')
+    if req.method not in ('GET','HEAD','OPTIONS') and (req.headers.getlist('X-Inbox-Request')!=['1'] or (origins and origins!=[PUBLIC])):
         return Response('Invalid request origin',status_code=403)
     resp=await call_next(req); resp.headers['Cache-Control']='no-store'; resp.headers['X-Content-Type-Options']='nosniff'; resp.headers['Referrer-Policy']='no-referrer'; resp.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"; return resp
 @app.get('/')

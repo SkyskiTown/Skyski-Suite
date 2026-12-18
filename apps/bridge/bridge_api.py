@@ -9,10 +9,12 @@ import json
 import os
 import re
 import sqlite3
-from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from local_http import LocalHTTPServer
 from pathlib import Path
 from bridge_core import Bridge,Endpoint
 from http_rejection import discard_rejected_body
+from input_guard import strict_json
 
 MAX_BODY=32768
 
@@ -150,14 +152,6 @@ class API:
                         "outgoing":[dict(job=i,body=m,status=s,created_at=t) for i,m,s,t in outgoing]}
         return 404,{"error":"not found"}
 
-def unique(items):
-    result={}
-    for k,v in items:
-        if k in result:
-            raise ValueError("Duplicate key")
-        result[k]=v
-    return result
-
 def server(api,port=8765):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -197,14 +191,14 @@ def server(api,port=8765):
                 raw=self.rfile.read(size)
                 if len(raw)!=size:
                     raise ValueError("Incomplete body")
-                data=json.loads(raw.decode("utf-8"),object_pairs_hook=unique)
-            except (OSError,ValueError,UnicodeError):
+                data=strict_json(raw)
+            except (OSError,ValueError,RecursionError):
                 return self.reply(400,{"error":"invalid request"})
             status,result=api.call(self.path,role,data)
             return self.reply(status,result)
         def do_GET(self):
             return self.reply(405,{"error":"method not allowed"})
-    return ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    return LocalHTTPServer(("127.0.0.1",port),Handler)
 
 def main():
     p=argparse.ArgumentParser()

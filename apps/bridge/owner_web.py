@@ -7,7 +7,8 @@ import threading
 import time
 from html import escape
 from http.cookies import SimpleCookie,CookieError
-from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from local_http import LocalHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 from bridge_api import API,key
@@ -210,7 +211,7 @@ def server(bridge,password,port=8766):
                 return self.reply(303,location="/")
             message="授权状态已变化或存在冲突，请核对当前状态后重新操作。" if status==409 else "操作失败，请检查输入和联系人是否已注册。"
             return self.reply(status,dashboard(bridge,csrf,message))
-    return ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    return LocalHTTPServer(("127.0.0.1",port),Handler)
 
 def main():
     p=argparse.ArgumentParser()

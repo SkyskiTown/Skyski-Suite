@@ -1,0 +1,62 @@
+name: Suite adversarial and bounded HTTP stability
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  input-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_input_guard.py -v
+  component:
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [console, email, bridge]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install actual runtime requirements
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install 'httpx>=0.27,<1'
+          if [[ -f "apps/${{ matrix.component }}/requirements.txt" ]]; then
+            python -m pip install -r "apps/${{ matrix.component }}/requirements.txt"
+          fi
+          python -m pip check
+      - name: Actual authentication and malformed-input regression
+        working-directory: apps/${{ matrix.component }}
+        run: python -m unittest discover -s tests -p test_adversarial_security.py -v
+      - name: Bridge bounded worker recovery
+        if: matrix.component == 'bridge'
+        working-directory: apps/bridge
+        run: python -m unittest discover -s tests -p test_local_http.py -v
+      - name: Real loopback HTTP burst and three-minute bounded soak
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p test-results
+          python scripts/suite_http_soak.py "${{ matrix.component }}" --seconds 180 | tee "test-results/${{ matrix.component }}.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adversarial-soak-${{ matrix.component }}
+          path: test-results/
+          if-no-files-found: warn

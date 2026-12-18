@@ -5,6 +5,8 @@ from urllib.parse import urlencode
 from cryptography.fernet import Fernet
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.exceptions import RequestValidationError
+from input_guard import JsonGuard
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 
@@ -179,6 +181,11 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,ts REAL NOT NULL,uid INT
 
 def create_app(store):
     app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None);app.state.store=store
+    app.add_middleware(JsonGuard, limits=lambda path: 8192 if path=='/internal/email/revocation-state' else 65536)
+    @app.exception_handler(RequestValidationError)
+    async def invalid_fields(req, exc):
+        # Never reflect raw submitted credentials or other request values.
+        return JSONResponse({'detail':'Invalid request fields'},status_code=422)
     # Opt-in private MCSManager session revalidation. Never share the main proxy key.
     mcsm_key=os.getenv('SKYSKI_MCSM_GATEWAY_KEY','');mcsm_host=os.getenv('SKYSKI_MCSM_GATEWAY_HOST','')
     if mcsm_key or mcsm_host:
@@ -210,14 +217,16 @@ def create_app(store):
         # Separate machine-only endpoint, never forwarded by the public virtual hosts.
         if req.url.path=='/internal/mcsm/revalidate':
             denied=Response(status_code=403,headers={'Cache-Control':'no-store'})
-            if req.method!='GET' or not mcsm_key or req.headers.get('host')!=mcsm_host or not hmac.compare_digest(req.headers.get('x-skyski-mcsm-gateway','').encode(),mcsm_key.encode()):return denied
+            keys=req.headers.getlist('x-skyski-mcsm-gateway')
+            if req.method!='GET' or not mcsm_key or req.headers.getlist('host')!=[mcsm_host] or len(keys)!=1 or not hmac.compare_digest(keys[0].encode(),mcsm_key.encode()):return denied
             return await call_next(req)
-        if not hmac.compare_digest(req.headers.get('x-skyski-proxy-key','').encode(),store.proxy_key.encode()):return Response(status_code=403)
-        host=req.headers.get('host','')
+        keys=req.headers.getlist('x-skyski-proxy-key');hosts=req.headers.getlist('host')
+        if len(keys)!=1 or len(hosts)!=1 or len(req.headers.getlist('x-skyski-client'))>1 or not hmac.compare_digest(keys[0].encode(),store.proxy_key.encode()):return Response(status_code=403)
+        host=hosts[0]
         if host!=store.host and not store.valid_service(host):return Response(status_code=403)
         service_path=req.url.path in ('/_skyski/start','/_skyski/callback','/internal/check')
         if (host==store.host)==service_path:return Response(status_code=404)
-        if req.method not in ('GET','HEAD') and not (host==store.host and req.method=='POST' and req.url.path=='/oidc/token') and (req.headers.get('origin')!='https://'+host or req.headers.get('x-skyski-request')!='1'):return Response(status_code=403)
+        if req.method not in ('GET','HEAD') and not (host==store.host and req.method=='POST' and req.url.path=='/oidc/token') and (req.headers.getlist('origin')!=['https://'+host] or req.headers.getlist('x-skyski-request')!=['1']):return Response(status_code=403)
         resp=await call_next(req)
         resp.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"})
         return resp

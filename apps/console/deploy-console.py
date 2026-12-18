@@ -97,7 +97,7 @@ def preflight(root,domain,cert,key,nginx_file):
     require(sys.platform=="linux" and os.uname().machine=="x86_64","目前支持 Linux x86-64。")
     for exe in ("docker","nginx","systemctl","openssl"):
         require(shutil.which(exe),"缺少依赖: "+exe+"。请先安装并启动所需服务。")
-    for path in ("compose.yaml","Dockerfile","console.py","oidc_provider.py","deploy/render_nginx.py"):
+    for path in ("compose.yaml","Dockerfile","console.py","oidc_provider.py","input_guard.py","deploy/render_nginx.py"):
         require((root/path).is_file(),"缺少部署文件: "+path)
     for p in (root/".env",root/"deploy/services.local.json",nginx_file):
         require(not os.path.lexists(p),"检测到已有配置, 不覆盖: "+str(p))
