@@ -1,5 +1,7 @@
 name: Console Docker image and real one-command deployment
 on:
+  push:
+    branches: [audit/manual-acceptance-bc02f6b]
   workflow_dispatch:
 permissions:
   contents: read

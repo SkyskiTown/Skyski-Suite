@@ -1,5 +1,7 @@
 name: Real MCSManager one-command deployment acceptance
 on:
+  push:
+    branches: [audit/manual-acceptance-bc02f6b]
   workflow_dispatch:
 permissions:
   contents: read

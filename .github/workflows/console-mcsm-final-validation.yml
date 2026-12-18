@@ -1,5 +1,7 @@
 name: MCSManager final source and imported image verification
 on:
+  push:
+    branches: [audit/manual-acceptance-bc02f6b]
   workflow_dispatch:
 permissions:
   contents: read

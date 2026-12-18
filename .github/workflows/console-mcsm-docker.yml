@@ -1,5 +1,7 @@
 name: Real Console Linux Docker joint acceptance
 on:
+  push:
+    branches: [audit/manual-acceptance-bc02f6b]
   workflow_dispatch:
     inputs:
       minecraft_eula_accepted:
