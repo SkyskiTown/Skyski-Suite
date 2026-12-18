@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skyski 协作邮件中心</title><link rel="icon" href="/static/skyski.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/pwa-icon/180.png"><meta name="theme-color" content="#f4f7fb"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/static/style.css?v=0.9.7">
+<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.7" defer></script><script src="/static/app.js?v=0.9.7" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img src="/static/skyski.png" alt="Skyski" class="brand-logo"><strong>Skyski <span>协作邮件中心</span></strong><small class="version">v0.9.7</small></div>
+  <form id="searchform" role="search" hidden><span class="search-icon" aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜索发件人、主题、正文、标签" aria-label="搜索邮件"><button type="submit">搜索</button></form>
+  <div id="userarea" hidden><span id="who"></span><button id="logout" hidden>退出</button></div>
+</header>
+<main>
+<section id="login" hidden><h1>登录</h1><p class="muted">使用你的独立账户访问协作邮件中心。</p><p id="sso-note" class="muted" hidden>请通过 Skyski Console 进入邮件中心。未绑定账户请联系管理员。</p><form id="loginform" hidden><label>用户名<input id="username" autocomplete="username" required></label><label>密码<input id="password" type="password" autocomplete="current-password" required></label><button type="submit" class="primary">登录</button></form>
+<form id="verifyform" hidden><h2>二步验证</h2><label>动态验证码或恢复码<input id="login-code" autocomplete="one-time-code" maxlength="32" required></label><button type="submit" class="primary">验证并登录</button><button type="button" id="verify-cancel">返回登录</button></form>
+<form id="forced-password" hidden><h2>首次登录需修改临时密码</h2><label>临时密码<input id="forced-current" type="password" autocomplete="current-password" maxlength="256" required></label><label>新密码<input id="forced-new" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><label>确认新密码<input id="forced-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><button type="submit" class="primary">修改密码并重新登录</button><button type="button" id="forced-cancel">退出</button></form></section>
+<section id="workspace" data-list="open" data-attachments="closed" hidden>
+  <aside class="navigation" aria-label="功能导航"><button id="compose" class="primary" title="新建邮件">＋<span>新建邮件</span></button><nav id="nav"></nav><details class="account-menu"><summary>系统设置</summary><div class="account-pop"><button id="appearance-settings" type="button">外观设置</button><button id="security-settings" type="button">账户安全</button><button id="browser-notification-settings" type="button">启用浏览器通知</button><button id="background-push-settings" type="button">启用后台推送</button><hr><strong>邮箱设置</strong><div id="accounts"></div><button id="sync">立即同步</button><div id="advanced-settings" hidden><hr><strong>自动化设置</strong><div id="automation-links"></div></div></div></details></aside>
+  <div class="list-column"><div class="list-rail"><button id="list-toggle" aria-controls="listpane" aria-expanded="true" aria-label="折叠邮件列表" title="折叠邮件列表">‹‹</button></div><section id="listpane" class="listpane" aria-label="邮件列表"><div class="list-header"><div><h2 id="viewtitle">统一收件箱</h2><p id="listcount" class="muted"></p></div><button id="refresh" title="刷新列表" aria-label="刷新列表">↻</button></div><div id="inbox-filters" role="group" aria-label="收件箱筛选" hidden></div><div id="list"></div></section></div>
+  <div class="reading-column"><article id="detail"><div class="empty-reading"><h2>请选择邮件</h2><p>从左侧列表选择一封邮件，开始阅读或处理。</p></div></article></div>
+  <div class="attachment-column"><button id="attachment-toggle" aria-controls="attachment-pane" aria-expanded="false" title="展开附件栏" aria-label="展开附件栏"><span class="clip-icon" aria-hidden="true"></span><span class="attachment-label">附件</span><span id="attachment-count">0</span><span id="attachment-chevron" aria-hidden="true">‹</span></button><section id="attachment-pane" aria-label="附件" hidden><h2>附件</h2><div id="attachment-content"><p class="muted">暂无附件</p></div></section></div>
+</section>
+<div id="notice" role="status"></div>
+</main></body></html>

@@ -1,0 +1,73 @@
+# Optional Linux-only joint deployment. Run from the Console component of this monorepo.
+# Supply an external, private profile env file; credentials are per-service env files.
+# No host networking, no Docker socket, no public Bridge/Console-internal listener.
+services:
+  imnet:
+    image: python:3.12-slim
+    command: ["python", "-c", "import time; time.sleep(2147483647)"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    ports:
+      - "127.0.0.1:${JOINT_EMAIL_HOST_PORT:-8080}:8080"
+      - "127.0.0.1:${JOINT_CONSOLE_HOST_PORT:-8090}:8090"
+    restart: unless-stopped
+  console:
+    build:
+      context: "${JOINT_CONSOLE_SOURCE:-..}"
+    network_mode: "service:imnet"
+    depends_on: [imnet]
+    env_file:
+      - "${JOINT_CONSOLE_ENV_FILE:?Set the external Console env file}"
+    volumes:
+      - console-data:/data
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    stop_grace_period: 45s
+    restart: unless-stopped
+  inbox:
+    build:
+      context: "${JOINT_EMAIL_SOURCE:-../../email}"
+    network_mode: "service:imnet"
+    depends_on: [imnet]
+    env_file:
+      - "${JOINT_EMAIL_ENV_FILE:?Set the external Email env file}"
+    volumes:
+      - inbox-data:/data
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    stop_grace_period: 45s
+    restart: unless-stopped
+  bridge:
+    build:
+      context: "${JOINT_BRIDGE_SOURCE:-../../bridge}"
+    network_mode: "service:imnet"
+    depends_on: [imnet]
+    env_file:
+      - "${JOINT_BRIDGE_ENV_FILE:?Set the external Bridge env file}"
+    volumes:
+      - type: bind
+        source: "${JOINT_BRIDGE_STATE_DIR:?Set the external Bridge state directory}/config.json"
+        target: /state/config.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${JOINT_BRIDGE_STATE_DIR:?Set the external Bridge state directory}/data"
+        target: /state/data
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    stop_grace_period: 90s
+    restart: unless-stopped
+volumes:
+  console-data:
+  inbox-data:

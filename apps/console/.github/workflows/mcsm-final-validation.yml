@@ -1,0 +1,120 @@
+name: MCSManager final source and imported image verification
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/mcsm-final-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: SkyskiTown/MCSManager
+          ref: a2c34e84dcdce2c894edfe1a16c03716ec2a0869
+          persist-credentials: false
+      - name: Verify exact fork source
+        run: test "$(git rev-parse HEAD)" = 'a2c34e84dcdce2c894edfe1a16c03716ec2a0869'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            common/package-lock.json
+            daemon/package-lock.json
+            panel/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install dependencies and build common
+        run: |
+          chmod a+x ./install-dependents.sh
+          ./install-dependents.sh
+
+      - name: Download daemon platform binaries
+        run: wget --input-file=lib-urls.txt --directory-prefix=daemon/lib/
+
+      - name: Provide market cache fixture
+        run: |
+          mkdir -p panel/data
+          cp common/test/integration/fixtures/market_cache.json panel/data/market_cache.json
+
+      - name: Unit tests - common
+        run: npm test
+        working-directory: common
+
+      - name: Unit tests - daemon
+        run: npm test
+        working-directory: daemon
+
+      - name: Unit tests - panel
+        run: npm test
+        working-directory: panel
+
+      - name: Unit tests - frontend
+        run: npm test
+        working-directory: frontend
+
+      - name: Build panel and daemon (integration prerequisite)
+        run: |
+          npm --prefix common run build
+          npm --prefix panel run build
+          npm --prefix daemon run build
+
+      - name: Integration tests - common
+        run: npm run test:integration
+        working-directory: common
+
+  imported-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: SkyskiTown/MCSManager
+          ref: a2c34e84dcdce2c894edfe1a16c03716ec2a0869
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify image-building and application sources are unchanged since joint acceptance
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'a2c34e84dcdce2c894edfe1a16c03716ec2a0869'
+          git diff --name-only eeadb619c23a7c7edf66d16ff11aa932dd6adae8 HEAD | sort > /tmp/actual-paths
+          printf '%s\n' .github/workflows/skyski-all-in-one.yml common/test/integration/suites/security_instance.test.ts dockerfile/test-skyski-all-in-one.py | sort > /tmp/expected-paths
+          diff /tmp/expected-paths /tmp/actual-paths
+      - name: Download the exact public artifact that passed Console joint acceptance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          meta="$(gh api repos/SkyskiTown/MCSManager/actions/artifacts/15949153743)"
+          jq -e '.expired==false and .digest=="sha256:e71303552c7088519b7af02d14378dea29741ae56f5cf3dfe60cf331e790acb5" and .workflow_run.head_sha=="eeadb619c23a7c7edf66d16ff11aa932dd6adae8"' <<< "$meta"
+          mkdir -p "$RUNNER_TEMP/aio-artifact"
+          gh run download 47560043754 --repo SkyskiTown/MCSManager --name all-in-one-docker-candidate --dir "$RUNNER_TEMP/aio-artifact"
+          cd "$RUNNER_TEMP/aio-artifact"
+          sha256sum -c ALL-IN-ONE-SHA256SUMS.txt
+          test "$(cat ALL-IN-ONE-SOURCE.txt)" = 'eeadb619c23a7c7edf66d16ff11aa932dd6adae8'
+          docker load -i mcsmanager-v10.22.2-skyski-all-in-one-linux-amd64-docker.tar.gz
+          docker image inspect --format '{{.Id}}' skyskitown/mcsmanager:v10.22.2-skyski | diff - ALL-IN-ONE-IMAGE-ID.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Record test-only Java 17 location
+        run: echo "AIO_TEST_JAVA17=$JAVA_HOME" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Record test-only Java 21 location
+        run: echo "AIO_TEST_JAVA21=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Test zero-config startup, manual runtimes, native Java process lifecycle and persistence
+        run: python3 dockerfile/test-skyski-all-in-one.py

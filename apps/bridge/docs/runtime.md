@@ -1,0 +1,15 @@
+# Unified runtime / 统一后台入口
+
+Experimental, not a production deployment. Windows and Linux use the same Python 3.11+ entry point: copy config.example.json to config.json, edit local settings, and use python bridge_runtime.py --config config.json --check-config to validate without network access. python bridge_runtime.py --config config.json starts only explicitly enabled providers. All are disabled in the example. Example hostnames use .invalid and are intentionally nonfunctional; verify actual endpoints, product identity, authentication support and separate service accounts before enabling. No credential or live endpoint is bundled. Configure ESCARGOT_PASSWORD, ESCARGOT_PRODUCT_KEY, CROSSTALK_PASSWORD, CROSSTALK_PRODUCT_KEY, TELEGRAM_BOT_TOKEN in the private service environment as needed; do not put them in repository, logs, or command arguments. The config file is ignored by Git; data must be kept private and Windows filesystem ACLs managed by the owner.
+
+Independent workers, shared SQLite, per-platform OS lock, queue recovery, bounded reconnect backoff, interruptible delays and shutdown signal handling. A provider failure does not intentionally stop others. Status "authenticated" means login only, not complete roster sync or verified message delivery. Network operations may delay shutdown. The existing standalone Telegram worker uses the same lock file; do not start it against the same directory concurrently. Lock scope is one local data directory, not global across hosts. Legacy unencrypted TCP requires explicit consent per MSN service; HTTPS ticket requests retain certificate validation. Actual server compatibility, restart/replay semantics, rate limits, worker recovery and deployment remain experimental.
+
+Previous CI: 50023936373, commit 660fa65, success. Seven additional offline tests cover config, secret handling, locks and isolated worker failure. Next: protected administration API and Web UI, read/send grants, email integration, native Windows and Docker deployment, and actual end-to-end service verification.
+
+## Regression / 回归修复 (2026-12-17)
+Run 50024516282: Linux 3.11/3.13 passed; Windows 3.11/3.13 failed only test_config_and_secret_repr because Windows temporary directory used an 8.3 alias (RUNNER~1), whereas runtime intentionally resolves canonical paths. Keep canonicalization and secret checks; compare canonical expected path and add samefile regression for relative directory aliases. 51 tests expected; new CI pending. No runner changes.
+
+## Runtime status / 运行状态
+The unified runtime persists provider observations and supervisor heartbeats under the existing per-provider process locks. Clean shutdown records stopped. Missing or expired observations are shown as unknown or stale; authentication is not a delivery guarantee. Offline regression tests added; CI pending. Next: Email deactivation linkage and deployment lifecycle.
+
+Unified local service entry point: bridge_service.py. See docs/deployment.md for same-process API and owner UI, credential separation, explicit management-only mode and Linux Docker Compose. New lifecycle tests pending CI.

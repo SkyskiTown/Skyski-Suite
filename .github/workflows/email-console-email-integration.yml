@@ -1,0 +1,42 @@
+name: Console and Shared Email real SSO integration
+on:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: apps/email
+jobs:
+  real-sso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: 'apps/email/requirements*.txt'
+      - name: Install joint test environment
+        timeout-minutes: 30
+        run: |
+          python -m pip install -r requirements-test.txt -r ../console/requirements.txt playwright
+          python -m pip check
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl fonts-noto-cjk
+          python -m playwright install --with-deps chromium
+      - name: Reserved socket regression
+        run: python -m unittest discover -s tests -p test_sso_ports.py -v
+      - name: Real HTTPS joint browser test
+        timeout-minutes: 5
+        run: python tests/console_email_live.py joint-sso-artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: console-email-real-sso
+          path: apps/email/joint-sso-artifacts/
+          if-no-files-found: warn

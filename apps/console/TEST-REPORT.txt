@@ -1,0 +1,31 @@
+Skyski Console v0.1.0 - first local verification
+Environment: Linux, Python 3.13, FastAPI 0.128.2, cryptography 46.0.4, httpx 0.28.1, Uvicorn 0.48.0, Nginx 1.26.3.
+Result: 11 passed, 2 deprecation warnings (websockets/Uvicorn), 0 failures, 0 skipped in 6.33s.
+JavaScript syntax: node --check static/app.js PASS.
+Python source compilation: PASS.
+Nginx syntax validation: PASS.
+
+Verified:
+- RFC 6238 TOTP vector, mandatory second factor, replay rejection, single-use recovery codes, challenge limits and expiry.
+- Host-only secure session cookies; one-time cross-host authorization tickets bound to browser state and host; rejection of replay or copied service cookies on another host.
+- Direct access, member service grants, service disable, privilege checks, exact origin checks, proxy key checks, logout, password/factor reset, rate limits, encrypted key persistence and failure when key is lost.
+- Real local TLS Nginx auth_request -> console -> dummy upstream chain: direct URL MFA, two service hosts, denied unauthorized service, protected POST, stripping gateway cookie and proxy key, retention of ordinary upstream cookies, central logout and reauthentication.
+- Nginx renderer rejects external/non-allowed hosts or upstreams.
+
+Not yet verified:
+- Local Chromium navigation was initially blocked by environment policy; subsequent real Chromium CI passed. Windows native service registration, autostart and mobile-device testing remain unverified.
+- Live console.suite.example, email.suite.example, DNS, certificates, firewall, provider OAuth, Web Push, SSE, production upstreams or independent security audit.
+- All 22 original source files were imported and verified by Git blob hashes.
+
+Local test endpoints and keys are temporary test fixtures, not production credentials. No actual user or production data was used.
+
+Completed GitHub Actions verification
+All six jobs in the first complete GitHub Actions regression passed. Ubuntu 24.04 and Windows Server 2022 each passed ten backend tests on Python 3.12 and 3.13 (40 executions of ten distinct tests). Real Nginx TLS integration, Chromium end-to-end testing, Docker Compose build, non-root operation, container recreation, session and encryption-key persistence, dependency checks and JavaScript syntax all passed. Production domains, email OAuth/Web Push/SSE integration, mobile devices, native Windows service registration and independent security review remain unverified. Actual screenshots are available in the console-browser-screenshots artifact. Test record: https://github.com/SkyskiTown/Skyski-Console/actions/runs/46908058962
+
+Development v0.1.1 adds opt-in seven-day remembered sessions, a single-owner database constraint and additional member UI screenshots. The preceding results apply to v0.1.0; new CI results must be verified separately.
+
+Revised v0.1.1: persistent login replaced by password-required, opt-in trusted-device MFA. Previous v0.1.1 run 46936463536 passed all backend jobs and Docker; browser failed on an ambiguous member grant selector after adding a second test member. Selector now scoped to the intended member. New regression pending.
+
+Follow-up v0.1.1: server-side trusted-device eligibility has no fixed expiry; browser token retention refreshes on successful login, bound to source IP and User-Agent. Previous run 46938015194 passed all backend jobs, Docker and Nginx TLS, but browser assertion incorrectly counted short-lived service-entry state as a login cookie. The new browser test distinguishes cookie types and restarts Chromium. New regression pending.
+
+Service catalog regression: a69fd26 run 47083376441 passed four backend matrix jobs, Docker and Nginx HTTPS, but Chromium failed opening the Add Service form. The cancel button's reset ID shadowed HTMLFormElement.reset. Renamed the control, explicitly invoked the native reset method, and added browser assertions for opening, cancelling, reopening with cleared fields, and saving. New CI results pending.

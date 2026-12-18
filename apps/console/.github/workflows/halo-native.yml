@@ -1,0 +1,44 @@
+name: Native Halo OAuth2 filter integration
+on:
+  push:
+    branches: [develop]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  halo-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: halo-sigs/plugin-oauth2
+          ref: 4e3443f2bf0711ea55a79f3327c9a0b173231a96
+          path: upstream/halo-oauth2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: python -m pip install -r requirements-test.txt
+      - name: Configure isolated verified HTTPS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl
+          sudo systemctl stop nginx || true
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          echo '127.0.0.1 console.skyski.test' | sudo tee -a /etc/hosts
+      - name: Test real Halo OAuth2 authentication filter against Console
+        run: python tests/halo_native.py upstream/halo-oauth2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: halo-native-test-report
+          path: upstream/halo-oauth2/build/test-results/test/
+          if-no-files-found: warn

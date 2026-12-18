@@ -1,0 +1,113 @@
+name: Real Console all-in-one Docker joint acceptance
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/mcsm-all-in-one.yml'
+      - 'tests/mcsm*.py'
+      - 'deploy/**'
+      - 'console.py'
+      - 'oidc_provider.py'
+      - 'static/**'
+  workflow_dispatch:
+    inputs:
+      minecraft_eula_accepted:
+        description: 'I accept https://www.minecraft.net/eula for this isolated single-container Minecraft 1.21.1 test only'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  docker-joint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        acceptance: [disk, browser]
+        include:
+          - acceptance: minecraft
+    steps:
+      # Operator consent is scoped to the specific marked push or dispatch.
+      - name: Determine explicit optional Minecraft approval
+        id: approval
+        env:
+          OPT_IN: ${{ (github.event_name == 'workflow_dispatch' && inputs.minecraft_eula_accepted == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[aio-minecraft-eula-accepted]')) }}
+        run: echo "enabled=$OPT_IN" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: ${{ matrix.acceptance != 'minecraft' || steps.approval.outputs.enabled == 'true' }}
+      - uses: actions/checkout@v4
+        if: ${{ matrix.acceptance != 'minecraft' || steps.approval.outputs.enabled == 'true' }}
+        with:
+          repository: SkyskiTown/MCSManager
+          ref: eeadb619c23a7c7edf66d16ff11aa932dd6adae8
+          path: upstream/mcsm
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: ${{ matrix.acceptance != 'minecraft' || steps.approval.outputs.enabled == 'true' }}
+        with:
+          python-version: '3.12'
+      - name: Retrieve exact exported and reloaded public fork release candidate
+        if: ${{ matrix.acceptance != 'minecraft' || steps.approval.outputs.enabled == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git -C upstream/mcsm rev-parse HEAD)" = 'eeadb619c23a7c7edf66d16ff11aa932dd6adae8'
+          for i in $(seq 1 180); do
+            run="$(gh api repos/SkyskiTown/MCSManager/actions/runs/47560043754)"
+            test "$(jq -r .head_sha <<< "$run")" = 'eeadb619c23a7c7edf66d16ff11aa932dd6adae8'
+            test "$(jq -r .name <<< "$run")" = 'Skyski all-in-one Docker zero-config acceptance'
+            if [ "$(jq -r .status <<< "$run")" = completed ]; then
+              test "$(jq -r .conclusion <<< "$run")" = success
+              break
+            fi
+            sleep 10
+          done
+          test "$(jq -r .status <<< "$run")" = completed
+          mkdir -p "$RUNNER_TEMP/mcsm-candidate"
+          gh run download 47560043754 --repo SkyskiTown/MCSManager --name all-in-one-docker-candidate --dir "$RUNNER_TEMP/mcsm-candidate"
+          cd "$RUNNER_TEMP/mcsm-candidate"
+          sha256sum -c ALL-IN-ONE-SHA256SUMS.txt
+          test "$(cat ALL-IN-ONE-SOURCE.txt)" = 'eeadb619c23a7c7edf66d16ff11aa932dd6adae8'
+          docker load -i mcsmanager-v10.22.2-skyski-all-in-one-linux-amd64-docker.tar.gz
+          docker image inspect --format '{{.Id}}' skyskitown/mcsmanager:v10.22.2-skyski | diff - ALL-IN-ONE-IMAGE-ID.txt
+          echo 'PASS exact fork artifact loaded for Console joint acceptance'
+      - name: Install real test browser and dependencies
+        if: ${{ matrix.acceptance != 'minecraft' || steps.approval.outputs.enabled == 'true' }}
+        run: |
+          python -m pip install -r requirements-test.txt bcrypt websocket-client==1.8.0 playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl
+          sudo systemctl stop nginx || true
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          echo '127.0.0.1 console.skyski.test mcsm.skyski.test' | sudo tee -a /etc/hosts
+          python -m py_compile tests/mcsm_docker_runtime.py tests/mcsm_real_daemon.py tests/mcsm_panel.py
+      - name: Actual Docker daemon disk transfer and access revocation
+        if: ${{ matrix.acceptance == 'disk' }}
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --all-in-one
+      - name: Actual Chromium full Console business acceptance in Docker
+        if: ${{ matrix.acceptance == 'browser' }}
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --browser --all-in-one
+
+      - uses: actions/setup-java@v4
+        if: ${{ matrix.acceptance == 'minecraft' && steps.approval.outputs.enabled == 'true' }}
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Actual official Minecraft with manually installed Java in the single-container image
+        if: ${{ matrix.acceptance == 'minecraft' && steps.approval.outputs.enabled == 'true' }}
+        env:
+          SKYSKI_MC_EULA_ACCEPTED: '1'
+        run: |
+          set -eu
+          export SKYSKI_TEST_JAVA_HOME="$JAVA_HOME"
+          export SKYSKI_MC_SERVER_JAR="$RUNNER_TEMP/minecraft-1.21.1-server.jar"
+          trap 'rm -f "$SKYSKI_MC_SERVER_JAR"' EXIT
+          curl --fail --location --retry 3 --output "$SKYSKI_MC_SERVER_JAR" https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar
+          printf '%s  %s\n' '59353fb40c36d304f2035d51e7d6e6baa98dc05c' "$SKYSKI_MC_SERVER_JAR" | sha1sum -c -
+          python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --browser --all-in-one --minecraft
+      - name: Explicitly report optional Minecraft test not run
+        if: ${{ matrix.acceptance == 'minecraft' && steps.approval.outputs.enabled != 'true' }}
+        run: echo "Minecraft acceptance NOT RUN - explicit one-run EULA approval required."

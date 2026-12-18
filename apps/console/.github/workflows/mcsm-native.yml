@@ -1,0 +1,49 @@
+name: Native MCSManager OIDC compatibility
+on:
+  push:
+    branches: [develop]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mcsm-native:
+    name: MCSManager ${{ matrix.upstream.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        upstream:
+          - version: '10.22.1 / daemon 4.19.3 (baseline)'
+            repository: MCSManager/MCSManager
+            sha: 1316a5aff1d97d44f6187ed35af6f19a0b588089
+            candidate: false
+          - version: '10.22.2 / daemon 4.19.4 (fork)'
+            repository: SkyskiTown/MCSManager
+            sha: bc032b76eaf3b185af83c69ddcdaa594f783510b
+            candidate: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.upstream.repository }}
+          ref: ${{ matrix.upstream.sha }}
+          path: upstream/mcsm
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r requirements-test.txt
+      - name: Configure isolated test HTTPS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl
+          sudo systemctl stop nginx || true
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          echo '127.0.0.1 console.skyski.test' | sudo tee -a /etc/hosts
+      - name: Exercise pinned native MCSManager SSO service
+        run: python tests/mcsm_native.py upstream/mcsm/panel/src/app/service/sso_service.ts

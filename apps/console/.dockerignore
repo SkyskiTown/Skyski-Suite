@@ -1,0 +1,17 @@
+.env
+data/
+.venv/
+.git/
+__pycache__/
+.pytest_cache/
+*.pem
+*.key
+*.crt
+
+.env.*
+*.tar.gz
+*.zip
+CONSOLE-*.txt
+*.conf
+upstream/
+test-artifacts/

@@ -1,0 +1,45 @@
+All 34 current v0.9.7 screenshots; actual Chromium + FastAPI + SQLite, synthetic fixtures; no real mail.
+docs_live.py
+PASS screenshot login
+PASS screenshot inbox
+PASS screenshot reading
+PASS screenshot attachments
+PASS screenshot text-preview
+PASS screenshot cached-preview
+PASS screenshot office-preview
+PASS screenshot ai-policy
+PASS screenshot rules
+PASS screenshot autosave
+PASS screenshot upload-speed
+PASS screenshot pending-review
+PASS: real backend, direct localhost, limited upload speed; no live mail
+
+templates_live.py
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS: template editing and inserted multiline body expand and shrink
+PASS: real login, template create/list preview/insert/save, reply subject preserved, automatic draft persistence; no mail sent
+PASS: HTTP real server ; real backend and mail templates; no live email.
+
+stationery_live.py
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS: real template creation, design preview, uploaded background image, application, draft autosave
+PASS: HTTP real server ; real backend and mail templates; no live email.
+
+header_fields_live.py
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS: body grows/shrinks, no inner scrollbar, exact multiline storage, saved draft, narrow/wide layout, reply and forward
+PASS: actual browser wrapping, shrinking, single-line draft storage, Enter handling and reply fields; HTTP real server
+
+recipient_appearance_live.py
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS: computed dark/custom button states, hover, selected filters and attachment readability
+PASS: actual scheduled midnight boundaries, persistence across reload, user isolation and mobile compose
+PASS: actual recipient chips, rejection, edit, appearance mode, device following, custom palette and density; HTTP real server
+
+account_security_live.py
+PASS: Chromium native notification permission, service worker notifications, deduplication, denied permission and draft preservation
+PASS: actual browser native new-mail notifications and draft preservation, TOTP enrollment/login, recovery codes, disable/enable and forced password reset

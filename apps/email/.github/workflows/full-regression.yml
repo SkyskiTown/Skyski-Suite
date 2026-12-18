@@ -1,0 +1,122 @@
+name: Full application regression (Linux, Windows and Docker)
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/full-regression.yml'
+      - 'windows_deploy.py'
+      - 'tests/test_windows_deploy.py'
+      - 'static/**'
+      - 'tests/**'
+      - 'app.py'
+      - 'instant_messaging.py'
+      - '.env.example'
+      - 'account_security.py'
+      - 'web_push.py'
+      - 'requirements.txt'
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  backend-and-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test environment
+        run: |
+          python -m pip install -r requirements-test.txt playwright
+          python -m pip check
+          python -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk libreoffice-writer libreoffice-calc libreoffice-impress
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Full Python and JavaScript regression
+        run: |
+          python -m pytest -ra
+          node --check static/preferences.js
+          node --check static/app.js
+          node --check static/notification-worker.js
+          node --test tests/*.test.cjs
+          python tests/provider_sync_live.py
+      - name: All real browser scenarios
+        shell: bash
+        run: |
+          mkdir -p full-regression
+          failed=0
+          for script in docs_live templates_live stationery_live header_fields_live recipient_appearance_live browser_smoke account_security_live pwa_push_live; do
+            if ! python "tests/$script.py" "full-regression/$script" > "full-regression/$script.log" 2>&1; then
+              echo "::error::$script failed"; failed=1
+            fi
+            cat "full-regression/$script.log"
+          done
+          if ! python tests/header_fields_live.py full-regression/body-fallback --fallback > full-regression/body-fallback.log 2>&1; then failed=1; fi
+          cat full-regression/body-fallback.log
+          exit "$failed"
+      - name: Build and validate distributions
+        if: always()
+        run: |
+          python scripts/build_packages.py
+          python tests/check_packages.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-regression-browser-results
+          path: full-regression/
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install and test Windows native launcher
+        run: |
+          python -m pip install -r requirements-test.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -ra tests/test_windows_deploy.py tests/test_recipients.py tests/test_security.py tests/test_web_push.py tests/test_console_revocations.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/build_packages.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/check_packages.py
+      - name: Test packaged Windows launcher from clean extraction
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath packages/Skyski-Shared-Email-v0.9.7-Windows.zip -DestinationPath "$env:RUNNER_TEMP\Skyski test package"
+          Set-Location "$env:RUNNER_TEMP\Skyski test package"
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pytest -ra tests/test_windows_deploy.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build both archives and verify contents
+        run: |
+          python scripts/build_packages.py
+          python tests/check_packages.py
+      - name: Build and run actual Linux Docker package
+        run: |
+          mkdir "$RUNNER_TEMP/skyski-docker"
+          unzip -q packages/Skyski-Shared-Email-v0.9.7-Linux-Docker.zip -d "$RUNNER_TEMP/skyski-docker"
+          cd "$RUNNER_TEMP/skyski-docker"
+          python tests/docker_live.py

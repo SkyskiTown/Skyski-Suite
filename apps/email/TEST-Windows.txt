@@ -1,0 +1,8 @@
+Skyski v0.9.7 Windows 原生部署验证
+Windows Server 2022 64 位, Python 3.12 与 3.13.
+各 25 项源码及 3 项解压部署包启动器测试通过.
+管理员初始化、UTF-8 配置、重复安装、启动、状态、重复启动保护、登录及停止已验证. 账户安全及收件人后端测试已验证.
+未单独实测 Windows 10/11 桌面, 未人工逐项双击 CMD、真实邮箱联调或 Windows 原生通知显示.
+本次记录: https://github.com/SkyskiTown/Skyski-Shared-Email/actions/runs/46851515568
+
+2026-12-18: Run 50194242392, Windows Python 3.12 clean extracted package, test_native_lifecycle failed waiting for POST /api/login response (5 s); startup, home GET, duplicate start rejection passed. Source tests and Windows 3.13, Linux/backend/browser, Docker, separate SSO/appearance passed. Exact server-side stall unknown because the test did not emit its subprocess log. Remediation: remove expensive password hashing from the write lock while checking current credentials and active state atomically before session creation; deterministic concurrent writer/reset/disable tests; test-only periodic thread stacks and failure log, explicit no-proxy loopback requests, assert actual authenticated /api/me. Keep 5 s HTTP timeout and existing shutdown checks. New regression pending, do not claim confirmed timeout fix before verification.

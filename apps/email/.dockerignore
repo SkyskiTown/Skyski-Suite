@@ -1,0 +1,16 @@
+.env
+.git
+.venv
+__pycache__
+.pytest_cache
+data
+*.zip
+docs
+packages
+README*
+TEST*
+tests
+scripts
+*.cmd
+windows_deploy.py
+requirements-test.txt

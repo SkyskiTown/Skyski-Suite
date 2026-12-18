@@ -1,0 +1,12 @@
+services:
+  console:
+    image: skyskitown/skyski-console:docker
+    build: .
+    env_file: .env
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - console-data:/data
+    restart: unless-stopped
+volumes:
+  console-data:

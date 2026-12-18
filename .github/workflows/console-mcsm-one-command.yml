@@ -1,0 +1,53 @@
+name: Real MCSManager one-command deployment acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    working-directory: apps/console
+jobs:
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SkyskiTown/MCSManager
+          ref: 39951a5b3f95cd8ed20d116a639692288dcdfa84
+          path: apps/console/upstream/mcsm
+          persist-credentials: false
+      - name: Installer syntax and safety helper tests
+        run: |
+          python3 -m py_compile upstream/mcsm/dockerfile/deploy-skyski.py
+          python3 upstream/mcsm/dockerfile/test-skyski-installer.py
+      - name: Retrieve verified image bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aio-bundle"
+          gh run download 47560043754 --repo SkyskiTown/MCSManager --name all-in-one-docker-candidate --dir "$RUNNER_TEMP/aio-bundle"
+          cd "$RUNNER_TEMP/aio-bundle"
+          sha256sum -c ALL-IN-ONE-SHA256SUMS.txt
+          test "$(cat ALL-IN-ONE-SOURCE.txt)" = eeadb619c23a7c7edf66d16ff11aa932dd6adae8
+      - name: Install isolated standard Debian-compatible Nginx prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx openssl
+          echo '127.0.0.1 console.skyski.test mcsm.skyski.test halo.skyski.test' | sudo tee -a /etc/hosts
+          mkdir "$RUNNER_TEMP/installer-certs"
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=console.skyski.test' -addext 'subjectAltName=DNS:console.skyski.test,DNS:mcsm.skyski.test,DNS:halo.skyski.test' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$RUNNER_TEMP/installer-certs/server.key" -out "$RUNNER_TEMP/installer-certs/ca.pem"
+      - name: Real fresh deployment through native authentication and actual Docker image
+        run: sudo python3 tests/mcsm_one_command.py "$GITHUB_WORKSPACE/apps/console" "$GITHUB_WORKSPACE/apps/console/upstream/mcsm" "$RUNNER_TEMP/aio-bundle" "$RUNNER_TEMP/installer-certs/ca.pem"
+      - name: Cleanup only isolated test resources
+        if: always()
+        run: |
+          sudo docker rm -f MCSManager MCSManager-init || true
+          sudo docker volume rm mcsm-data || true
+          sudo docker compose down -v || true
+          sudo rm -f /etc/nginx/conf.d/skyski-console.conf

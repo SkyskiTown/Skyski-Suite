@@ -1,0 +1,37 @@
+name: Suite public-tree and dependency security
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-tree:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_public_tree.py
+      - run: python -m unittest discover -s apps/email/tests -p test_login_throttle.py -v
+  dependencies:
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [console, email]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Audit resolved runtime dependency graph
+        run: |
+          python -m pip install pip-audit
+          python -m pip_audit --requirement "apps/${{ matrix.component }}/requirements.txt"

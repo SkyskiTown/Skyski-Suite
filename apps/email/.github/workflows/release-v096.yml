@@ -1,0 +1,112 @@
+name: Publish Skyski v0.9.6
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/release-v096.yml'
+      - 'scripts/prepare_v096_docs.py'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: skyski-v096-release
+  cancel-in-progress: false
+jobs:
+  regression:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/full-regression.yml
+  release:
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify baseline and release eligibility
+        run: |
+          git fetch origin main develop --tags
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/develop)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/main)" = "64a76ddd8efb829818754a52d83266e917d230a8"
+          git merge-base --is-ancestor "64a76ddd8efb829818754a52d83266e917d230a8" HEAD
+          if git show-ref --verify --quiet refs/tags/v0.9.6; then echo 'Tag already exists'; exit 1; fi
+      - name: Install test environment
+        run: |
+          python -m pip install -r requirements-test.txt playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk libreoffice-writer libreoffice-calc libreoffice-impress
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Full regression and actual screenshots
+        run: |
+          python -m pytest -ra
+          node --check static/preferences.js
+          node --check static/app.js
+          node --test tests/*.test.cjs
+          python tests/provider_sync_live.py
+          python tests/browser_smoke.py
+          python scripts/refresh_screenshots.py
+          python scripts/prepare_v096_docs.py
+      - name: Build and validate deployment packages
+        run: |
+          git add docs README*.md README*.txt TEST-REPORT.txt TEST-Windows.txt
+          python scripts/build_packages.py
+          python tests/check_packages.py
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile
+          for p in Path('packages').glob('*v0.9.6-*.zip'):
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  for f in Path('docs').rglob('*.png'):
+                      assert z.read(f.as_posix())==f.read_bytes(),f
+                  assert len([n for n in z.namelist() if n.startswith('docs/screenshots/') and n.endswith('.png')])==31
+                  assert b'class="version">v0.9.6</small>' in z.read('static/index.html')
+              print('PASS',p)
+          PY
+          rm -f packages/Skyski-Shared-Email-v0.9.5-Windows.zip packages/Skyski-Shared-Email-v0.9.5-Linux-Docker.zip packages/SHA256SUMS-v0.9.5.txt
+          (cd packages && sha256sum *v0.9.6-*.zip > SHA256SUMS-v0.9.6.txt)
+      - name: Commit and publish branches and tag atomically
+        run: |
+          set -euo pipefail
+          git fetch origin main develop --tags
+          test "$(git rev-parse origin/develop)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/main)" = "64a76ddd8efb829818754a52d83266e917d230a8"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A docs packages README*.md README*.txt TEST-REPORT.txt TEST-Windows.txt
+          git commit -m 'Release v0.9.6 with actual screenshots and validated deployment archives'
+          git tag -a v0.9.6 -m 'Skyski Shared Email v0.9.6'
+          git push --atomic origin HEAD:refs/heads/develop HEAD:refs/heads/main refs/tags/v0.9.6
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.9.6 --verify-tag --latest --title 'Skyski Shared Email v0.9.6' --notes-file TEST-REPORT.txt packages/Skyski-Shared-Email-v0.9.6-Windows.zip packages/Skyski-Shared-Email-v0.9.6-Linux-Docker.zip packages/SHA256SUMS-v0.9.6.txt
+      - name: Verify new release then withdraw superseded v0.9.5 Release (keep historical tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.9.6 --json tagName,isDraft,isPrerelease,assets > "$RUNNER_TEMP/release.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ['RUNNER_TEMP'])/'release.json').read_text())
+          assert r['tagName']=='v0.9.6' and not r['isDraft'] and not r['isPrerelease']
+          assert {a['name'] for a in r['assets']} >= {'Skyski-Shared-Email-v0.9.6-Windows.zip','Skyski-Shared-Email-v0.9.6-Linux-Docker.zip','SHA256SUMS-v0.9.6.txt'}
+          PY
+          if gh release view v0.9.5 >/dev/null 2>&1; then gh release delete v0.9.5 --yes; fi
+          git ls-remote --exit-code --tags origin refs/tags/v0.9.5
+          gh release view v0.9.6 --json tagName,url,assets
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v0.9.6-release-build
+          path: |
+            packages/*v0.9.6*
+            docs/

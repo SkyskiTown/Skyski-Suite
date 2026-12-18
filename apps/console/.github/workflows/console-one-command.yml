@@ -1,0 +1,87 @@
+name: Console Docker image and real one-command deployment
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'deploy-console.py'
+      - 'compose.yaml'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'console.py'
+      - 'oidc_provider.py'
+      - 'requirements.txt'
+      - 'static/**'
+      - 'deploy/**'
+      - 'tests/console_installer*.py'
+      - '.github/workflows/console-one-command.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: SkyskiTown/MCSManager
+          ref: 39951a5b3f95cd8ed20d116a639692288dcdfa84
+          path: upstream/mcsm
+          persist-credentials: false
+      - name: Installer syntax and safety tests
+        run: |
+          python3 -m py_compile deploy-console.py
+          python3 tests/console_installer_helpers.py
+      - name: Build private offline Docker deployment package
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/skyski-console-package"
+          mkdir -p "$stage"
+          git archive HEAD | tar -x -C "$stage"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t skyskitown/skyski-console:docker .
+          docker save skyskitown/skyski-console:docker | gzip -1 > "$stage/skyski-console-linux-amd64-docker.tar.gz"
+          docker image inspect --format '{{.Id}}' skyskitown/skyski-console:docker > "$stage/CONSOLE-IMAGE-ID.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$stage/CONSOLE-SOURCE.txt"
+          (cd "$stage"; sha256sum skyski-console-linux-amd64-docker.tar.gz CONSOLE-IMAGE-ID.txt CONSOLE-SOURCE.txt > CONSOLE-SHA256SUMS.txt; sha256sum -c CONSOLE-SHA256SUMS.txt)
+          docker image rm skyskitown/skyski-console:docker
+          cp -a "$stage" "$RUNNER_TEMP/console-deployment-test"
+      - name: Retrieve exact MCSManager release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/mcsm-bundle"
+          gh run download 47560043754 --repo SkyskiTown/MCSManager --name all-in-one-docker-candidate --dir "$RUNNER_TEMP/mcsm-bundle"
+          cd "$RUNNER_TEMP/mcsm-bundle"
+          sha256sum -c ALL-IN-ONE-SHA256SUMS.txt
+          test "$(cat ALL-IN-ONE-SOURCE.txt)" = eeadb619c23a7c7edf66d16ff11aa932dd6adae8
+      - name: Set up isolated HTTPS prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx openssl
+          echo '127.0.0.1 console.skyski.test mcsm.skyski.test' | sudo tee -a /etc/hosts
+          mkdir "$RUNNER_TEMP/installer-certs"
+          openssl req -x509 -nodes -newkey rsa:2048 -days 3 -subj '/CN=console.skyski.test' -addext 'subjectAltName=DNS:console.skyski.test,DNS:mcsm.skyski.test' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$RUNNER_TEMP/installer-certs/server.key" -out "$RUNNER_TEMP/installer-certs/ca.pem"
+          openssl x509 -in "$RUNNER_TEMP/installer-certs/ca.pem" -noout -checkend 86400
+          sudo systemctl start nginx
+      - name: Real offline Console deployment and subsequent real MCSManager deployment
+        run: sudo python3 tests/console_installer_live.py "$RUNNER_TEMP/console-deployment-test" "$RUNNER_TEMP/installer-certs/ca.pem" "$GITHUB_WORKSPACE/upstream/mcsm" "$RUNNER_TEMP/mcsm-bundle"
+      - name: Upload exact accepted private deployment package
+        uses: actions/upload-artifact@v4
+        with:
+          name: skyski-console-linux-amd64-deployment
+          path: ${{ runner.temp }}/skyski-console-package/
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+      - name: Clean up only isolated runner resources
+        if: always()
+        run: |
+          sudo docker rm -f MCSManager MCSManager-init || true
+          sudo docker volume rm mcsm-data || true
+          if test -f "$RUNNER_TEMP/console-deployment-test/.env"; then
+            (cd "$RUNNER_TEMP/console-deployment-test"; sudo docker compose down -v) || true
+          fi
+          sudo rm -f /etc/nginx/conf.d/skyski-console.conf

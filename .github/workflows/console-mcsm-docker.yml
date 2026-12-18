@@ -1,0 +1,82 @@
+name: Real Console Linux Docker joint acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      minecraft_eula_accepted:
+        description: 'I accept https://www.minecraft.net/eula for this isolated Docker Minecraft 1.21.1 test'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: apps/console
+jobs:
+  docker-joint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SkyskiTown/MCSManager
+          ref: 320ae29ecd1420f146d3b6e6f2b9ecceeba9b5c5
+          path: apps/console/upstream/mcsm
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve exact exported and reloaded public fork release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git -C upstream/mcsm rev-parse HEAD)" = '320ae29ecd1420f146d3b6e6f2b9ecceeba9b5c5'
+          for i in $(seq 1 180); do
+            run="$(gh api repos/SkyskiTown/MCSManager/actions/runs/47511299121)"
+            test "$(jq -r .head_sha <<< "$run")" = '320ae29ecd1420f146d3b6e6f2b9ecceeba9b5c5'
+            test "$(jq -r .name <<< "$run")" = 'Skyski Linux Docker acceptance'
+            if [ "$(jq -r .status <<< "$run")" = completed ]; then
+              test "$(jq -r .conclusion <<< "$run")" = success
+              break
+            fi
+            sleep 10
+          done
+          test "$(jq -r .status <<< "$run")" = completed
+          mkdir -p "$RUNNER_TEMP/mcsm-candidate"
+          gh run download 47511299121 --repo SkyskiTown/MCSManager --name skyski-mcsm-docker-candidate --dir "$RUNNER_TEMP/mcsm-candidate"
+          cd "$RUNNER_TEMP/mcsm-candidate"
+          sha256sum -c SHA256SUMS.txt
+          test "$(cat SOURCE_COMMIT.txt)" = '320ae29ecd1420f146d3b6e6f2b9ecceeba9b5c5'
+          docker load -i mcsmanager-v10.22.2-skyski-linux-amd64-docker.tar.gz
+          docker image inspect --format '{{.Id}}' skyskitown/mcsmanager-web:v10.22.2-skyski skyskitown/mcsmanager-daemon:v10.22.2-skyski | diff - IMAGE_IDS.txt
+          echo 'PASS exact fork artifact loaded for Console joint acceptance'
+      - name: Install real test browser and dependencies
+        run: |
+          python -m pip install -r requirements-test.txt bcrypt websocket-client==1.8.0 playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl
+          sudo systemctl stop nginx || true
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          echo '127.0.0.1 console.skyski.test mcsm.skyski.test' | sudo tee -a /etc/hosts
+          python -m py_compile tests/mcsm_docker_runtime.py tests/mcsm_real_daemon.py tests/mcsm_panel.py
+      - name: Actual Docker daemon disk transfer and access revocation
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --docker
+      - name: Actual Chromium full Console business acceptance in Docker
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --browser --docker
+
+      # This one-shot test is explicitly opted in; normal pushes never agree to EULA.
+      - name: Official Minecraft 1.21.1 real browser lifecycle inside release Docker daemon
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.minecraft_eula_accepted == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[docker-minecraft-eula-accepted]')) }}
+        env:
+          SKYSKI_MC_EULA_ACCEPTED: '1'
+        run: |
+          set -eu
+          export SKYSKI_MC_SERVER_JAR="$RUNNER_TEMP/minecraft-1.21.1-server.jar"
+          trap 'rm -f "$SKYSKI_MC_SERVER_JAR"' EXIT
+          curl --fail --location --retry 3 --output "$SKYSKI_MC_SERVER_JAR" https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar
+          printf '%s  %s\n' '59353fb40c36d304f2035d51e7d6e6baa98dc05c' "$SKYSKI_MC_SERVER_JAR" | sha1sum -c -
+          python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --browser --docker --minecraft

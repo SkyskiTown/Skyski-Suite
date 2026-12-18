@@ -1,0 +1,5 @@
+# Optional management-only mode: providers MUST all be disabled in Bridge config.
+# Combine with compose.email-bridge.yaml; never run a second Bridge on the same state.
+services:
+  bridge:
+    command: ["--config", "/state/config.json", "--management-only"]

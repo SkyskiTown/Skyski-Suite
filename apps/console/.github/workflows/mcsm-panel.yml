@@ -1,0 +1,173 @@
+name: Real MCSManager panel SSO acceptance
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'console.py'
+      - 'oidc_provider.py'
+      - 'deploy/**'
+      - 'tests/mcsm_panel.py'
+      - 'tests/mcsm_daemon_fixture.cjs'
+      - 'tests/mcsm_real_daemon.py'
+      - 'tests/mcsm_browser.py'
+      - 'tests/mcsm_minecraft.py'
+      - 'tests/mcsm_test_process.cjs'
+      - 'static/**'
+      - 'integrations/mcsm*'
+      - '.github/workflows/mcsm-panel.yml'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      minecraft_eula_accepted:
+        description: 'I accept https://www.minecraft.net/eula for this one isolated Minecraft 1.21.1 test'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  mcsm-panel:
+    name: MCSManager ${{ matrix.upstream.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        upstream:
+          - version: '10.22.1 / daemon 4.19.3 (baseline)'
+            repository: MCSManager/MCSManager
+            sha: 1316a5aff1d97d44f6187ed35af6f19a0b588089
+            candidate: false
+          - version: '10.22.2 / daemon 4.19.4 (fork)'
+            repository: SkyskiTown/MCSManager
+            sha: bc032b76eaf3b185af83c69ddcdaa594f783510b
+            candidate: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.upstream.repository }}
+          ref: ${{ matrix.upstream.sha }}
+          path: upstream/mcsm
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r requirements-test.txt bcrypt websocket-client==1.8.0
+      - name: Apply pinned Console gateway adapter (historical baseline only)
+        if: ${{ !matrix.upstream.candidate }}
+        run: python integrations/mcsm_patch.py upstream/mcsm
+      - name: Verify pinned fork source (already adapted; do not patch again)
+        if: ${{ matrix.upstream.candidate }}
+        working-directory: upstream/mcsm
+        run: |
+          test "$(git rev-parse HEAD)" = '${{ matrix.upstream.sha }}'
+          test -z "$(git status --porcelain)"
+          test -f panel/src/app/middleware/skyski_gateway.ts
+          test -f daemon/src/service/skyski_chunk_guard.test.ts
+      - name: Build actual panel and web frontend
+        working-directory: upstream/mcsm
+        run: |
+          # Root install lifecycle recursively builds the whole workspace; install only locked root dependencies.
+          npm ci --ignore-scripts
+          node -p "require.resolve('async-mutex')"
+          npm ci --prefix common
+          # Fail early on syntax errors in all managed adapters before webpack builds.
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const ts = require('./common/node_modules/typescript');
+          const dir = path.resolve('../../integrations');
+          let failed = false;
+          for (const name of fs.readdirSync(dir).filter(n => /^mcsm.*\.ts$/.test(n))) {
+            const file = path.join(dir, name);
+            const src = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+            for (const diagnostic of src.parseDiagnostics) {
+              const pos = src.getLineAndCharacterOfPosition(diagnostic.start || 0);
+              console.error(name + ':' + (pos.line + 1) + ':' + (pos.character + 1) + ': ' + ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
+              failed = true;
+            }
+          }
+          if (failed) process.exit(1);
+          console.log('Managed TypeScript adapter syntax checks passed');
+          NODE
+          python -m py_compile ../../integrations/mcsm_patch.py ../../integrations/mcsm_daemon_patch.py ../../tests/mcsm_panel.py ../../tests/mcsm_real_daemon.py ../../tests/mcsm_browser.py ../../tests/mcsm_minecraft.py
+          node --check ../../tests/mcsm_daemon_fixture.cjs
+          node --check ../../tests/mcsm_test_process.cjs
+          npm run build --prefix common
+          npm ci --prefix daemon
+          npm ci --prefix panel
+          BUNDLE=1 npm run build --prefix panel
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+      - name: Daemon chunk ownership and byte-range regression
+        working-directory: upstream/mcsm/daemon
+        run: |
+          npm test -- src/service/skyski_chunk_guard.test.ts
+          BUNDLE=1 npm run build
+      - name: Prepare real Docker container test dependency
+        if: ${{ matrix.upstream.candidate }}
+        run: |
+          set -eu
+          docker info --format '{{.ServerVersion}}'
+          docker pull node:22-alpine
+          docker image inspect node:22-alpine --format '{{.Id}}'
+          docker run --rm --network none node:22-alpine node --version
+      - name: Candidate upstream Docker lifecycle regression
+        if: ${{ matrix.upstream.candidate }}
+        working-directory: upstream/mcsm/daemon
+        env:
+          MCSM_DOCKER_RESTART_TEST: '0'
+        run: npm test -- src/service/__test__/docker_process_service.reconnect.test.ts src/service/__test__/docker_process_service.state.test.ts
+      - name: Configure isolated verified HTTPS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl
+          sudo systemctl stop nginx || true
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          echo '127.0.0.1 console.skyski.test mcsm.skyski.test' | sudo tee -a /etc/hosts
+      - name: Strict panel SSO acceptance
+        run: python tests/mcsm_panel.py upstream/mcsm
+      - name: Real WebSocket terminal and revocation acceptance (isolated daemon protocol fixture)
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets
+      - name: Managed file upload download and revocation acceptance (isolated daemon protocol fixture)
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets --files
+      - name: Managed chunk resume, isolation and cleanup acceptance (isolated daemon protocol fixture)
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks
+      - name: Fetch and verify native daemon runtime helpers
+        working-directory: upstream/mcsm/daemon
+        run: |
+          mkdir -p lib
+          curl --fail --location --retry 3 --output lib/file_zip_linux_x64 https://github.com/MCSManager/Zip-Tools/releases/download/v1.0.2/file_zip_linux_x64
+          curl --fail --location --retry 3 --output lib/pty_linux_x64 https://github.com/MCSManager/PTY/releases/download/latest/pty_linux_x64
+          printf '%s\n' '2379d803d1ce443f5447ec3dd7794ce4d5f1c4199885ac5137907c2866b040d5  lib/file_zip_linux_x64' 'bbdfc8a5d0f57493e78c64bca56d370524c068c1d4d31cac653458a843d47f72  lib/pty_linux_x64' | sha256sum -c -
+          chmod 755 lib/file_zip_linux_x64 lib/pty_linux_x64
+      - name: Actual native daemon disk upload download resume and revocation acceptance
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon
+      - name: Install pinned Chromium browser test tooling
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Actual Chromium Console login and MCSManager business operation acceptance
+        run: python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --browser
+      # One-shot only. Normal pushes and pull requests never install/run Minecraft.
+      - name: Set up Java 21 for explicitly authorized Minecraft test
+        if: ${{ matrix.upstream.candidate && ((github.event_name == 'workflow_dispatch' && inputs.minecraft_eula_accepted == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[minecraft-eula-accepted]'))) }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Official Minecraft 1.21.1 isolated instance acceptance (explicit EULA opt-in)
+        if: ${{ matrix.upstream.candidate && ((github.event_name == 'workflow_dispatch' && inputs.minecraft_eula_accepted == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[minecraft-eula-accepted]'))) }}
+        env:
+          SKYSKI_MC_EULA_ACCEPTED: '1'
+        run: |
+          set -eu
+          export SKYSKI_MC_SERVER_JAR="$RUNNER_TEMP/minecraft-1.21.1-server.jar"
+          trap 'rm -f "$SKYSKI_MC_SERVER_JAR"' EXIT
+          curl --fail --location --retry 3 --output "$SKYSKI_MC_SERVER_JAR" https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar
+          printf '%s  %s\n' '59353fb40c36d304f2035d51e7d6e6baa98dc05c' "$SKYSKI_MC_SERVER_JAR" | sha1sum -c -
+          java -version
+          python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --browser --minecraft

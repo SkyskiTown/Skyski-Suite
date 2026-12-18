@@ -1,0 +1,14 @@
+.env
+data/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pem
+*.key
+*.crt
+
+test-artifacts/
+
+deploy/services.local.json
+skyski-console.conf

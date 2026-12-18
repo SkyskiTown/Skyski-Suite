@@ -1,0 +1,11 @@
+Skyski v0.9.7 完整回归验证
+本次完整回归及正式发布记录: https://github.com/SkyskiTown/Skyski-Shared-Email/actions/runs/46851515568
+Linux Python: 64/64; JavaScript: 11/11; 真实 Chromium 场景: 8/8; 跨平台任务: 4/4.
+账户安全: 创建及角色权限, 停用/恢复, 会话撤销, 强制修改临时密码, TOTP 启用/登录/关闭, 恢复码一次性使用, 验证码防重放及过期限制.
+原生浏览器通知: 真实 Chromium Notifications API 和 Service Worker 通知生成, 授权/拒绝, 去重, 点击消息路由及草稿保留. 未实测实际操作系统桌面弹窗.
+邮件及界面: 收件去重, 领取/分配/归档, 草稿保存/审核/发件, 导航保存保护, 模板, 信纸, 收件人标签, 主题和正文自动增高缩回, 旧浏览器测量回退, 外观、定时切换、移动布局, 附件预览/缓存/分片续传, 自定义规则.
+Windows Server 2022 Python 3.12 与 3.13: 各 25 项源码及 3 项解压包启动器测试.
+Linux Docker: 实际镜像构建、初始化、登录、非 root、LibreOffice、重建容器后数据保留.
+Gmail/Outlook OAuth、令牌刷新、分页、去重及 AI/发件使用模拟服务.
+34 张实际运行截图, 3 张兼容路径副本, 1 张原始图标. 两套部署包源码、文档及图片一致性校验和 SHA-256.
+未验证真实 Gmail/Outlook 收发、真实 AI 服务、Windows 10/11 桌面、Windows 原生系统通知显示、人工逐项双击 CMD、生产安全审计或关闭全部网页后的通知.

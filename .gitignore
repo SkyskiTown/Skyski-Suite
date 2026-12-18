@@ -1,0 +1,15 @@
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.venv/
+**/.env
+**/*.pem
+**/*.key
+**/*.crt
+**/data/
+**/test-artifacts/
+**/joint-sso-artifacts/
+**/full-regression/
+**/packages/
+**/upstream/
+**/*_msn_joint_generated.py
