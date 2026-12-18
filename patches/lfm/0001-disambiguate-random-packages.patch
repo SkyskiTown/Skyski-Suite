@@ -1,0 +1,21 @@
+diff --git a/src/core/userstore.go b/src/core/userstore.go
+--- a/src/core/userstore.go
++++ b/src/core/userstore.go
+@@ -8,7 +8,7 @@
+ 	"encoding/json"
+ 	"fmt"
+ 	"log"
+-	"math/rand"
++	mathrand "math/rand"
+ 	"os"
+ 	"strings"
+ 	"sync"
+@@ -337,7 +337,7 @@
+ 		for _, u := range s.users {
+ 			matches = append(matches, u)
+ 		}
+-		rand.Shuffle(len(matches), func(i, j int) { matches[i], matches[j] = matches[j], matches[i] })
++		mathrand.Shuffle(len(matches), func(i, j int) { matches[i], matches[j] = matches[j], matches[i] })
+ 	} else {
+ 		for _, u := range s.users {
+ 			if profileMatches(u, q) {

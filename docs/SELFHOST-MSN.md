@@ -49,3 +49,9 @@ CI 见 `suite-selfhost-msn.yml`，另行执行非压力回归、Email 权限契�
 - 协议端口 1863/1864/1865 及 TWN nonce 字段 `rn` 已纳入自建客户端配置/验证准备；仍需要完整真实服务双账号联测。不得把固定会话测试夹具的成功当作 LFM 联测成功。
 
 候选上游普通单元及集成测试在独立 CI 目录检验，不运行它的旧 TLS Docker 默认镜像，不连接其公共服务；远程执行结果以 Actions 为准。
+
+### 已发现的上游编译故障
+
+[未修改候选源码的 CI 50308426320](https://github.com/SkyskiTown/Skyski-Suite/actions/runs/50308426320) 在 `go vet ./...` 阶段失败：`src/core/userstore.go` 的 crypto/rand 与 math/rand 使用同一导入名，导致重复声明及 Shuffle 无法解析。其原版测试未执行，不视为通过。
+
+本分支新增 [最小编译修复补丁](../patches/lfm/0001-disambiguate-random-packages.patch)，仅为 math/rand 设置别名，保持 crypto/rand 的原有安全随机用途；仅应用在 CI 的临时候选源码中，未修改上游仓库或创建 Fork。补丁版测试为独立运行，不能反向证明未修改版本通过；上面的安全和部署阻塞依然待处理。

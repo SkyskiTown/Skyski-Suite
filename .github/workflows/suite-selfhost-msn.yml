@@ -96,13 +96,16 @@ jobs:
           BRIDGE_TEST_PLATFORM=selfhost python tests/email_app_smoke.py
           docker stop -t 30 msn-full-app-smoke
           test "$(docker inspect -f '{{.State.ExitCode}}' msn-full-app-smoke)" = 0
-  upstream-lfm-candidate:
+  upstream-lfm-patched-candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     defaults:
       run:
         working-directory: candidate-lfm
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: sabaraido/lingua-franca-messenger
@@ -113,8 +116,11 @@ jobs:
         with:
           go-version: '1.22'
           cache-dependency-path: candidate-lfm/go.sum
-      - name: Verify pinned source and run ordinary upstream tests
+      - name: Apply explicit compile fix and validate candidate
         run: |
           test "$(git rev-parse HEAD)" = ebce9583dc30e4d37ae1f212928f47b18f6309f8
+          git apply --check "$GITHUB_WORKSPACE/patches/lfm/0001-disambiguate-random-packages.patch"
+          git apply "$GITHUB_WORKSPACE/patches/lfm/0001-disambiguate-random-packages.patch"
+          git diff --check
           go vet ./...
           go test -count=1 -timeout=4m ./...
