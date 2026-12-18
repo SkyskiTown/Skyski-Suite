@@ -1,6 +1,8 @@
 """Bounded loopback-only HTTP server shared by Bridge API and owner UI."""
 from http.server import ThreadingHTTPServer
+import socket
 import threading
+import time
 
 
 class LocalHTTPServer(ThreadingHTTPServer):
@@ -25,6 +27,22 @@ class LocalHTTPServer(ThreadingHTTPServer):
                     b"Connection: close\r\nContent-Length: 0\r\n"
                     b"Cache-Control: no-store\r\nRetry-After: 1\r\n\r\n"
                 )
+                # Half-close after the reply and consume a bounded amount of
+                # pending input. Closing a socket with unread request bytes
+                # can abort the connection (notably on Windows) before the
+                # client receives the 503. Never create a worker to drain it.
+                request.shutdown(socket.SHUT_WR)
+                remaining = 64 * 1024
+                deadline = time.monotonic() + .25
+                while remaining:
+                    duration = deadline - time.monotonic()
+                    if duration <= 0:
+                        break
+                    request.settimeout(duration)
+                    chunk = request.recv(min(4096, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
             except OSError:
                 pass
             finally:

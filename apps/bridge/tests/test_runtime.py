@@ -79,28 +79,38 @@ class RuntimeTests(unittest.TestCase):
         cfg=self.config({"escargot":provider("escargot"),"crosstalk":provider("crosstalk")})
         stop=threading.Event()
         other=threading.Event()
+        failed=threading.Event()
         states=[]
+        def finish_when_both_observed():
+            if other.is_set() and failed.is_set():
+                stop.set()
         def factory(bridge,delivery,c):
             if c.name=="escargot":
                 raise RuntimeError("mock failure")
             class Mock:
                 def run(self,s):
                     other.set()
-                    s.wait(5)
+                    finish_when_both_observed()
+                    s.wait(15)
                 def close(self):
                     pass
             return Mock()
         def report(name,status):
             states.append((name,status))
-            if name=="escargot" and status=="retrying" and other.is_set():
-                stop.set()
-        timer=threading.Timer(2,stop.set)
+            if name=="escargot" and status=="retrying":
+                failed.set()
+                finish_when_both_observed()
+        # SQLite initialization and antivirus can consume the old two-second
+        # wall-clock watchdog on Windows. Stop as soon as both independent
+        # events actually occur; the watchdog still makes a hang a failure.
+        timer=threading.Timer(15,stop.set)
         timer.start()
         try:
             run(cfg,stop,report,msn_factory=factory)
         finally:
             timer.cancel()
-        self.assertTrue(other.is_set())
+        self.assertTrue(other.is_set(),"healthy worker never entered run")
+        self.assertTrue(failed.is_set(),"failing worker never entered retry")
         self.assertIn(("escargot","retrying"),states)
         self.assertIn(("crosstalk","authenticated"),states)
         from bridge_core import Bridge

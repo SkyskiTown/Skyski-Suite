@@ -26,7 +26,7 @@ class LocalHTTPTests(unittest.TestCase):
                     peak=max(peak,active)
                     if active==2:ready.set()
                 try:
-                    assert release.wait(10)
+                    assert release.wait(20)
                     self.send_response(200)
                     self.send_header("Content-Length","0")
                     self.end_headers()
@@ -45,8 +45,9 @@ class LocalHTTPTests(unittest.TestCase):
                 with ThreadPoolExecutor(max_workers=3) as pool:
                     first=pool.submit(request);second=pool.submit(request)
                     try:
-                        self.assertTrue(ready.wait(5))
-                        self.assertEqual(pool.submit(request).result(timeout=5),503)
+                        self.assertTrue(ready.wait(10))
+                        for _ in range(3):
+                            self.assertEqual(pool.submit(request).result(timeout=5),503)
                         self.assertEqual(peak,2)
                     finally:release.set()
                     self.assertEqual([first.result(),second.result()],[200,200])
