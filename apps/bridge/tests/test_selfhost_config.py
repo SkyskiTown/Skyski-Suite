@@ -59,6 +59,9 @@ class SelfhostTests(unittest.TestCase):
             ("auth_url", "https://other.invalid/login2.srf"),
             ("auth_url", "http://login."+DOMAIN+"/login2.srf"),
             ("notification_address", "ns."+DOMAIN+":1935"),
+            ("notification_ports", [True]),
+            ("switchboard_ports", [65536]),
+            ("notification_ports", []),
         ]:
             with self.subTest(field=field,value=value):
                 with self.assertRaises(ConfigError):
@@ -69,6 +72,20 @@ class SelfhostTests(unittest.TestCase):
         cfg = self.config({"selfhost": profile(), "telegram":{"enabled":True}},
             dict(ENV, TELEGRAM_BOT_TOKEN="123:fixture"))
         self.assertEqual(cfg.telegram_token, "123:fixture")
+
+    def test_separate_private_port_allowlists(self):
+        cfg = self.config({"selfhost": dict(profile(),notification_ports=[1863,1864],
+            notification_address="ns."+DOMAIN+":1864",switchboard_ports=[1865])})
+        self.assertEqual(cfg.msn[0].notification.destination("ns."+DOMAIN+":1864"),("ns."+DOMAIN,1864))
+        self.assertEqual(cfg.msn[0].switchboards.destination("sb."+DOMAIN+":1865"),("sb."+DOMAIN,1865))
+        from msnp_wire import ProtocolError
+        with self.assertRaises(ProtocolError):
+            cfg.msn[0].switchboards.destination("sb."+DOMAIN+":1864")
+        legacy=profile()
+        del legacy["server_domain"]
+        legacy["notification_ports"]=[1864]
+        with self.assertRaises(ConfigError):
+            self.config({"escargot":legacy},{})
 
     def test_separate_grants_queues_and_history(self):
         bridge = Bridge(self.root/"db")

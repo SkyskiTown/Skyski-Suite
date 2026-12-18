@@ -38,6 +38,12 @@ def hosts(value):
         raise ConfigError("Expected nonempty hostname allowlist")
     return frozenset(host(x) for x in value)
 
+def ports(value):
+    if (not isinstance(value,list) or not value or len(value)>16 or
+            any(type(port) is not int or not 1<=port<=65535 for port in value)):
+        raise ConfigError("Expected explicit valid port allowlist")
+    return frozenset(value)
+
 def secret(env,name):
     value=env.get(name,"")
     if not isinstance(value,str) or not value or len(value)>1024 or "\x00" in value:
@@ -87,7 +93,7 @@ def load(path,env):
         raise ConfigError("Self-hosted MSN cannot run alongside legacy public providers")
     for name in MSN:
         fields=("enabled","allow_legacy_tcp","account","notification_hosts","notification_address","switchboard_hosts","auth_host","auth_url","product_id","version")
-        x=object_keys(raw.get(name,{}),fields+("server_domain",) if name=="selfhost" else fields)
+        x=object_keys(raw.get(name,{}),fields+("server_domain","notification_ports","switchboard_ports") if name=="selfhost" else fields)
         for k in ("enabled","allow_legacy_tcp"):
             if type(x.get(k,False)) is not bool:
                 raise ConfigError("Expected boolean provider flags")
@@ -98,8 +104,10 @@ def load(path,env):
         account=x.get("account")
         if not isinstance(account,str) or not re.fullmatch(r"[!-~]{3,254}",account) or account.count("@")!=1 or any(not s for s in account.split("@")):
             raise ConfigError("Invalid account")
-        ns=ServerProfile(name,hosts(x.get("notification_hosts")))
-        sb=ServerProfile(name,hosts(x.get("switchboard_hosts")))
+        ns=ServerProfile(name,hosts(x.get("notification_hosts")),
+            ports(x.get("notification_ports",[1863])))
+        sb=ServerProfile(name,hosts(x.get("switchboard_hosts")),
+            ports(x.get("switchboard_ports",[1863])))
         dest=x.get("notification_address")
         try:
             ns.destination(dest)

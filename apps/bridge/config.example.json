@@ -8,9 +8,11 @@
       "ns.msn.example.invalid"
     ],
     "notification_address": "ns.msn.example.invalid:1863",
+    "notification_ports": [1863],
     "switchboard_hosts": [
       "sb.msn.example.invalid"
     ],
+    "switchboard_ports": [1863],
     "auth_host": "login.msn.example.invalid",
     "auth_url": "https://login.msn.example.invalid/login2.srf",
     "product_id": "REPLACE_WITH_VERIFIED_CLIENT_ID",

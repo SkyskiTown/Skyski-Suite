@@ -24,7 +24,7 @@ from runtime_config import load
 from test_selfhost_config import DOMAIN, ACCOUNT, PEER, ENV, profile
 
 TICKET = "t=fixture-ticket"
-CHALLENGE = "lc=1033,id=507"
+CHALLENGE = "lc=1033,id=507,rn=fixtureNonce,tpf=0123456789abcdef"
 BODY = "私有服务器消息"
 REPLY = "fixture response"
 
@@ -40,7 +40,7 @@ def listener():
     s.settimeout(15)
     return s
 
-def ns_session(sock, version):
+def ns_session(sock, version, sb_port):
     peer,_=sock.accept()
     with WireConnection(peer,timeout=10) as c:
         expect(c,"VER",("1",version,"CVR0"))
@@ -57,7 +57,7 @@ def ns_session(sock, version):
         expect(c,"CHG",("6","NLN","0"))
         c.send(encode("CHG",6,"NLN",0)+encode("ILN",6,"NLN",PEER,"Peer",0))
         expect(c,"XFR",("7","SB"))
-        c.send(encode("XFR",7,"SB","sb."+DOMAIN+":1863","CKI","session-fixture"))
+        c.send(encode("XFR",7,"SB","sb."+DOMAIN+":"+str(sb_port),"CKI","session-fixture"))
 
 def sb_session(sock):
     peer,_=sock.accept()
@@ -95,8 +95,9 @@ def smoke(root, version):
         auth.socket=tls.wrap_socket(auth.socket,server_side=True)
         auth.timeout=12
         resolver=socket.getaddrinfo
-        mapping={("ns."+DOMAIN,1863):ns.getsockname()[1],
-                 ("sb."+DOMAIN,1863):sb.getsockname()[1],
+        ns_port,sb_port=(1863,1863) if version=="MSNP8" else (1864,1865)
+        mapping={("ns."+DOMAIN,ns_port):ns.getsockname()[1],
+                 ("sb."+DOMAIN,sb_port):sb.getsockname()[1],
                  ("login."+DOMAIN,443):auth.server_port}
         def local_resolve(host,port,*args,**kwargs):
             if (host,port) not in mapping:
@@ -106,9 +107,10 @@ def smoke(root, version):
         stack.enter_context(patch("socket.getaddrinfo",side_effect=local_resolve))
         stack.enter_context(patch("passport_twn.ssl.create_default_context",return_value=trusted))
         pool=stack.enter_context(ThreadPoolExecutor(max_workers=3))
-        futures=[pool.submit(auth.handle_request),pool.submit(ns_session,ns,version),pool.submit(sb_session,sb)]
+        futures=[pool.submit(auth.handle_request),pool.submit(ns_session,ns,version,sb_port),pool.submit(sb_session,sb)]
         cfg=root/"config.json"
-        cfg.write_text(json.dumps({"selfhost":dict(profile(),version=version)}),encoding="utf-8")
+        cfg.write_text(json.dumps({"selfhost":dict(profile(),version=version,notification_ports=[ns_port],
+            notification_address="ns."+DOMAIN+":"+str(ns_port),switchboard_ports=[sb_port])}),encoding="utf-8")
         p=load(cfg,ENV).msn[0]
         bridge=Bridge(root/"bridge.db")
         target=Endpoint("selfhost",PEER)

@@ -12,7 +12,7 @@ class TicketError(RuntimeError):
     pass
 
 # Known legacy challenge fields. Unknown fields fail closed until reviewed.
-CHALLENGE_KEYS=frozenset({"lc","id","tw","fs","ru","ct","kpp","kv","ver","tpf"})
+CHALLENGE_KEYS=frozenset({"lc","id","tw","fs","ru","ct","kpp","kv","ver","rn","tpf"})
 
 def challenge_header(challenge):
     if not isinstance(challenge,str) or len(challenge)>2048:

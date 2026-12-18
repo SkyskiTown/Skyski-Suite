@@ -23,7 +23,7 @@ class PassportTests(unittest.TestCase):
         def fail(*a):
             self.fail("Network must not be called")
         p=PassportTicketProvider(URL,approved_host=HOST,request=fail)
-        for challenge in (CH+",pwd=bad",CH+",id=9",CH+"\r\nX-Test: 1","lc=1"):
+        for challenge in (CH+",pwd=bad",CH+",id=9",CH+",rn=a,rn=b",CH+"\r\nX-Test: 1","lc=1"):
             with self.assertRaises(TicketError):
                 p.get_ticket("bot@example.invalid","password",challenge)
     def test_redirect_and_host_rejected(self):
