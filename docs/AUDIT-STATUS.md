@@ -21,3 +21,7 @@
 ## 首轮远端验收（4e696bf）
 
 GitHub Actions 的源码扫描、Console 依赖扫描、Console 回归、Halo、Foxel、MCSManager OIDC、原生三组件撤权、Bridge 和 Console/Email HTTPS SSO 工作流实际通过。Email 完整回归及收件人界面工作流中，两条测试仍尝试访问已删除的进程内限流字典，导致 103/105 Python 用例通过、2 条失败（Windows 两版本同样两条失败）；修改测试的预置条件以使测试 IP 限流窗口过期，不移除测试断言、不清除账户或 MFA 桶。Email 依赖审计报告 Pillow 12.3.0 有 42 条需要修复的已知漏洞记录，建议 13.0.0。升级约束至 13.0.0–13.x，并在本地 Pillow 13.0.0 运行真实 PNG/JPEG 信纸及附件渲染测试，均通过。上述修正需要新的完整 CI 确认；不视为已经通过。首轮 Docker 联合部署与 MCSManager panel 在记录时仍未完成。
+
+## 第二轮远端验收（0aaa181）
+
+12 个自动触发工作流中 11 个完整通过。其中包括依赖安全扫描（Pillow 13.0.0）、真实三组件 Docker 联合部署、HTTPS 撤权、Console/Email SSO、Bridge、收件人浏览器测试以及 MCSManager 面板。Email 全量回归中的 Linux 后端/浏览器、Docker 与 Windows/Python 3.13 通过；Windows/Python 3.12 的 59 个测试中 58 个通过，原生服务退出返回 0xC0000005。在正常关闭的日志中重复的测试诊断 watchdog 正在输出线程栈，尚不能确定是其本身还是线程退出竞态造成。保留真实退出码、SSE 和时间限制断言，改为失效时单次诊断且取消计时器，服务生命周期明确等待背景线程退出（总计最多 8 秒并记录未退出线程），在两个 Windows 版本的 CI 中追加三次原生启动/关闭回归。必须由下一轮验证，不将修正视为已确认。

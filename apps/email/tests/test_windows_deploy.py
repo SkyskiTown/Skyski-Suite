@@ -48,11 +48,19 @@ def test_native_lifecycle(project):
     state = root / 'data' / 'server-state.json'
     log = root / 'test.log'
     with log.open('w') as output:
-        # Test-only thread diagnostics, including blocked SQLite calls and
-        # event-loop stalls. Never dump request values or change the timeouts.
-        probe = ("import faulthandler,runpy; "
-                 "faulthandler.dump_traceback_later(2,repeat=True); "
-                 "runpy.run_path('windows_deploy.py',run_name='__main__')")
+        # Retain fatal-crash diagnostics and a one-shot dump for a genuine hang.
+        # Repeated 2-second native watchdog dumps overlapped normal shutdown on
+        # Windows/Python 3.12.10 (access violation in the prior CI run).
+        # The actual lifecycle assertions and timeouts remain unchanged.
+        probe = (
+            "import faulthandler,runpy\n"
+            "faulthandler.enable(all_threads=True)\n"
+            "faulthandler.dump_traceback_later(30,repeat=False)\n"
+            "try:\n"
+            "    runpy.run_path('windows_deploy.py',run_name='__main__')\n"
+            "finally:\n"
+            "    faulthandler.cancel_dump_traceback_later()\n"
+        )
         server = subprocess.Popen([sys.executable, '-u', '-c', probe, 'start', '--no-browser'], cwd=root, stdout=output, stderr=output, env={**os.environ,'PYTHONIOENCODING':'utf-8'})
         try:
             for _ in range(100):
@@ -89,7 +97,7 @@ def test_native_lifecycle(project):
                 result=command(root, 'stop')
                 assert result.returncode == 0, result.stdout+result.stderr+log.read_text(encoding='utf-8')
                 assert time.monotonic()-started<25, 'Idle SSE prevented prompt shutdown: '+log.read_text(encoding='utf-8')
-            assert server.wait(timeout=10) == 0
+            assert server.wait(timeout=10) == 0, log.read_text(encoding='utf-8',errors='replace')
             assert 'timeout graceful shutdown exceeded' not in log.read_text(encoding='utf-8')
             assert 'not running' in command(root, 'status').stdout
             assert not state.exists()

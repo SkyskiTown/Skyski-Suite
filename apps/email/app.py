@@ -1,4 +1,4 @@
-import os, sqlite3, secrets, hashlib, hmac, json, time, threading, re, argparse, getpass
+import os, sqlite3, secrets, hashlib, hmac, json, time, threading, re, argparse, getpass, asyncio, logging
 from pathlib import Path
 from contextlib import contextmanager, asynccontextmanager
 from urllib.parse import urlencode, urlsplit
@@ -173,8 +173,19 @@ async def lifespan(app):
     threads.append(threading.Thread(target=im.revocation_worker,args=(sys.modules[__name__],),daemon=True))
     if push.contact(sys.modules[__name__]):threads.append(threading.Thread(target=push.worker,args=(sys.modules[__name__],),daemon=True))
     for t in threads:t.start()
-    yield
-    STOP.set()
+    try:
+        yield
+    finally:
+        STOP.set()
+        # Do not tear down Python/native libraries while idle background workers
+        # are still exiting. Bound this wait so a provider stalled in network IO
+        # cannot prevent shutdown of the whole service indefinitely.
+        def join_workers():
+            deadline=time.monotonic()+8
+            for t in threads:t.join(max(0,deadline-time.monotonic()))
+            active=sum(t.is_alive() for t in threads)
+            if active:logging.getLogger(__name__).warning("Shutdown: %d background worker(s) did not exit before the grace limit",active)
+        await asyncio.to_thread(join_workers)
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 @app.middleware('http')
