@@ -25,6 +25,7 @@ jobs:
       # Operator consent is scoped to the specific marked push or dispatch.
       - name: Determine explicit optional Minecraft approval
         id: approval
+        working-directory: .
         env:
           OPT_IN: ${{ (github.event_name == 'workflow_dispatch' && inputs.minecraft_eula_accepted == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[aio-minecraft-eula-accepted]')) }}
         run: echo "enabled=$OPT_IN" >> "$GITHUB_OUTPUT"
@@ -104,4 +105,5 @@ jobs:
           python tests/mcsm_panel.py upstream/mcsm --sockets --files --chunks --real-daemon --browser --all-in-one --minecraft
       - name: Explicitly report optional Minecraft test not run
         if: ${{ matrix.acceptance == 'minecraft' && steps.approval.outputs.enabled != 'true' }}
+        working-directory: .
         run: echo "Minecraft acceptance NOT RUN - explicit one-run EULA approval required."
