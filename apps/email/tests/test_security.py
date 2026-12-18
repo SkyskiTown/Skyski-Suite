@@ -1,5 +1,5 @@
 """Isolated account-security regression; no external mailbox or identity service."""
-import os, sys, tempfile
+import hashlib, os, sys, tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 _tmp=tempfile.TemporaryDirectory()
@@ -67,7 +67,11 @@ def test_account_state_and_password_reset(env):
     assert post(agent,'/api/security/password',{'current_password':NEW,'new_password':FINAL}).status_code==200
     assert agent.get('/api/me').status_code==401
     # reset the IP throttle between independent successful authentication scenarios.
-    a.FAIL.clear()
+    # Advance the test client's IP window without clearing per-account or MFA buckets.
+    # Tests use an isolated temporary database; this is not a production reset.
+    with a.db() as db:
+        db.execute('UPDATE auth_rate_limits SET expires=0 WHERE bucket=?',
+                   (hashlib.sha256(b'ip\0testclient').hexdigest(),))
     assert signin(agent,'agent-one',FINAL).status_code==200
     assert agent.get('/api/messages').status_code==200 and not agent.get('/api/me').json()['must_change_password']
     logs=admin.get('/api/audit').json()
@@ -107,7 +111,11 @@ def test_totp_login_replay_recovery_and_reset(env,monkeypatch):
     assert post(admin,f'/api/admin/users/{id}/password',{'current_password':PW,'new_password':NEW}).status_code==200
     assert login.get('/api/me').status_code==401 and another.get('/api/me').status_code==401
     assert post(replay,'/api/login/verify',{'challenge':challenge,'code':codes[1]}).status_code==401
-    a.FAIL.clear()
+    # Advance the test client's IP window without clearing per-account or MFA buckets.
+    # Tests use an isolated temporary database; this is not a production reset.
+    with a.db() as db:
+        db.execute('UPDATE auth_rate_limits SET expires=0 WHERE bucket=?',
+                   (hashlib.sha256(b'ip\0testclient').hexdigest(),))
     challenge=signin(replay,'agent-one',NEW).json()['challenge']
     assert post(replay,'/api/login/verify',{'challenge':challenge,'code':codes[1]}).json()['must_change_password']
     assert replay.get('/api/messages').status_code==403
