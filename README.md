@@ -8,12 +8,16 @@
 | Skyski Shared Email | [apps/email](apps/email/) | 协作邮箱、账户管理、即时通信入口 |
 | Skyski MSN Bridge | [apps/bridge](apps/bridge/) | MSN 服务桥接、联系人与消息权限 |
 
+## MSN 新方向：自主托管
+
+新的开发分支引入独立的 `selfhost` 服务配置，不自动迁移旧服务账户、权限或队列。现有 Bridge 客户端可使用明确配置的私有 MSNP8/9 服务；自建服务端上游选择、源码审计及完整部署仍待完成。阅读 [自建 MSN 开发与验收计划](docs/SELFHOST-MSN.md)。
+
 ## 下一步计划
 
 1. 各组件依赖、后端及前端回归；确认 Windows / Linux / Docker 的安装与运行。
 2. 在真实 HTTPS、Nginx、浏览器及三个真实应用进程或容器上执行跨组件功能和撤权测试。
 3. 单独验收身份认证、二步验证、越权、会话失效、CSRF、注入、凭据和网络隔离；检查依赖风险。
-4. 在独立测试账户验证 Gmail、Outlook 和实际 MSN 服务的端到端收发。CI 不使用真实账户或生产数据。
+4. 在独立测试账户验证 Gmail、Outlook 和自建 MSN 服务的端到端收发。CI 不使用真实账户或生产数据。
 5. 记录每个确实执行的测试及失败结果，修复后重新验收。未执行的测试不视为通过。
 
 ## 验收记录

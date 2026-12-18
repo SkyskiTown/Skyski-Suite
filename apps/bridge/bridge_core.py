@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 
-PLATFORMS = frozenset(("escargot", "crosstalk", "telegram"))
+PLATFORMS = frozenset(("selfhost", "escargot", "crosstalk", "telegram"))
 COMMANDS = {"开始Skyski互联": True, "停止Skyski互联": False}
 
 @dataclass(frozen=True)

@@ -31,7 +31,7 @@ def endpoint(body):
     p,a=body["platform"],body["address"]
     if not isinstance(p,str) or not isinstance(a,str):
         raise ValueError("Invalid endpoint")
-    if p in ("escargot","crosstalk"):
+    if p in ("selfhost","escargot","crosstalk"):
         if not re.fullmatch(r"[!-~]{3,254}",a) or a.count("@")!=1 or not all(a.split("@")):
             raise ValueError("Invalid MSN address")
         a=a.lower()

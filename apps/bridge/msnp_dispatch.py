@@ -14,7 +14,7 @@ class Invitation:
 
 class Dispatch:
     def __init__(self, platform, roster, switchboards, allowed):
-        if platform not in ("escargot","crosstalk") or not isinstance(switchboards,ServerProfile):
+        if platform not in ("selfhost","escargot","crosstalk") or not isinstance(switchboards,ServerProfile):
             raise ValueError("Invalid MSN provider")
         if switchboards.name!=platform:
             raise ValueError("Switchboard profile must match provider")

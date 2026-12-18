@@ -7,7 +7,7 @@ from msnp_login import ServerProfile
 from msnp_wire import ProtocolError
 from passport_twn import PassportTicketProvider
 
-MSN=("escargot","crosstalk")
+MSN=("selfhost","escargot","crosstalk")
 PLATFORMS=(*MSN,"telegram")
 
 class ConfigError(ValueError):
@@ -76,8 +76,18 @@ def load(path,env):
         raise ConfigError("Invalid data directory")
     data=(Path(path).resolve().parent/data).resolve()
     configs=[]
+    # Private hosting is a separate namespace, not another alias of a public
+    # provider. Never start both modes from the same runtime configuration.
     for name in MSN:
-        x=object_keys(raw.get(name,{}),("enabled","allow_legacy_tcp","account","notification_hosts","notification_address","switchboard_hosts","auth_host","auth_url","product_id","version"))
+        flags=raw.get(name,{})
+        if not isinstance(flags,dict):
+            raise ConfigError("Invalid provider configuration")
+    if raw.get("selfhost",{}).get("enabled") is True and any(
+            raw.get(name,{}).get("enabled") is True for name in ("escargot","crosstalk")):
+        raise ConfigError("Self-hosted MSN cannot run alongside legacy public providers")
+    for name in MSN:
+        fields=("enabled","allow_legacy_tcp","account","notification_hosts","notification_address","switchboard_hosts","auth_host","auth_url","product_id","version")
+        x=object_keys(raw.get(name,{}),fields+("server_domain",) if name=="selfhost" else fields)
         for k in ("enabled","allow_legacy_tcp"):
             if type(x.get(k,False)) is not bool:
                 raise ConfigError("Expected boolean provider flags")
@@ -96,6 +106,13 @@ def load(path,env):
         except ProtocolError:
             raise ConfigError("Initial notification address not approved") from None
         ah=host(x.get("auth_host"))
+        if name=="selfhost":
+            # Explicit operator-owned DNS namespace. This validates the scope
+            # of configured endpoints, not ownership or DNS infrastructure.
+            domain=host(x.get("server_domain"))
+            if any(h!=domain and not h.endswith("."+domain)
+                   for h in ns.notification_hosts|sb.notification_hosts|{ah}):
+                raise ConfigError("Self-hosted endpoints must belong to server_domain")
         url=x.get("auth_url")
         try:
             PassportTicketProvider(url,approved_host=ah)

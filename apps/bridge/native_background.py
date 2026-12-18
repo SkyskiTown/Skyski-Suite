@@ -113,7 +113,7 @@ def stop_background(data,timeout):
     raise RuntimeError("Shutdown not confirmed; no forced termination attempted")
 
 PRIVATE_KEYS=frozenset(("BRIDGE_ADMIN_KEY","BRIDGE_GATEWAY_KEY","BRIDGE_OWNER_PASSWORD",
-    "ESCARGOT_PASSWORD","ESCARGOT_PRODUCT_KEY","CROSSTALK_PASSWORD","CROSSTALK_PRODUCT_KEY","TELEGRAM_BOT_TOKEN"))
+    "ESCARGOT_PASSWORD","ESCARGOT_PRODUCT_KEY","CROSSTALK_PASSWORD","CROSSTALK_PRODUCT_KEY","SELFHOST_PASSWORD","SELFHOST_PRODUCT_KEY","TELEGRAM_BOT_TOKEN"))
 
 def credentials_environment(env, path):
     if not path:
@@ -149,7 +149,7 @@ def main():
         if args.credentials_file and args.action!="scheduled":
             raise ValueError("Private credentials file is supported only for scheduled launch")
         if args.action in ("stop","status"):
-            for provider in ("ESCARGOT","CROSSTALK"):
+            for provider in ("SELFHOST","ESCARGOT","CROSSTALK"):
                 env[provider+"_PASSWORD"]="unused-"+provider
                 env[provider+"_PRODUCT_KEY"]="unused-"+provider
             env["TELEGRAM_BOT_TOKEN"]="1:unused"

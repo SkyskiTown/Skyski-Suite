@@ -1,0 +1,98 @@
+name: Self-hosted MSN functional validation
+on:
+  push:
+    branches: [audit/selfhost-msn]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: selfhost-msn-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: apps/bridge
+jobs:
+  bridge-functional:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.11', '3.13']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python tests/run_selfhost_regression.py
+  protocol-loopback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: PYTHONPATH=. python tests/selfhost_protocol_smoke.py
+  email-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: apps/email
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-test.txt
+      - run: python -m pytest -q tests/test_im_transport.py tests/test_console_revocations.py
+  email-full-app-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Full Email application and Bridge deployment
+        shell: bash
+        run: |
+          set -eu
+          state="$(mktemp -d "$RUNNER_TEMP/msn-full-app.XXXXXX")"
+          export BRIDGE_STATE_DIR="$state"
+          email=(docker compose -p msn-full-email -f ../email/compose.yaml)
+          bridge=(docker compose -p msn-full-bridge -f compose.yaml -f compose.email-sidecar.yaml)
+          trap 'rc=$?; if [ "$rc" -ne 0 ]; then docker logs msn-full-app-smoke 2>&1 || true; "${email[@]}" logs --no-color || true; fi; docker rm -f msn-full-app-smoke >/dev/null 2>&1 || true; "${email[@]}" down -v --remove-orphans || true; sudo rm -rf -- "$state"; exit "$rc"' EXIT
+          sudo install -d -m 700 -o 10001 -g 10001 "$state/data"
+          sudo install -m 600 -o 10001 -g 10001 config.example.json "$state/config.json"
+          printf 'BRIDGE_ADMIN_KEY=%s\nBRIDGE_GATEWAY_KEY=%s\nBRIDGE_OWNER_PASSWORD=%s\n' "$(printf 'a%.0s' {1..48})" "$(printf 'g%.0s' {1..48})" "$(printf 'w%.0s' {1..48})" > .env
+          chmod 600 .env
+          cat > ../email/.env <<EOF
+          PUBLIC_URL=http://localhost:8080
+          INBOX_MFA_MODE=local
+          AI_MODE=off
+          WEB_PUSH_ENABLED=false
+          BRIDGE_IM_ENABLED=true
+          BRIDGE_IM_PORT=8765
+          BRIDGE_IM_GATEWAY_KEY=$(printf 'g%.0s' {1..48})
+          BRIDGE_IM_ADMIN_KEY=$(printf 'a%.0s' {1..48})
+          EOF
+          chmod 600 ../email/.env
+          "${email[@]}" config --quiet
+          "${email[@]}" build
+          printf '%s\n%s\n' integration-only-password-12345 integration-only-password-12345 | "${email[@]}" run --rm -T inbox python app.py init-admin admin
+          "${email[@]}" up -d
+          export BRIDGE_EMAIL_CONTAINER="$("${email[@]}" ps -q inbox)"
+          export BRIDGE_EMAIL_CONTAINER="$(docker inspect -f '{{.Id}}' "$BRIDGE_EMAIL_CONTAINER")"
+          "${bridge[@]}" build
+          "${bridge[@]}" run -d --name msn-full-app-smoke bridge --config /state/config.json --management-only
+          BRIDGE_TEST_PLATFORM=selfhost python tests/email_app_smoke.py
+          docker stop -t 30 msn-full-app-smoke
+          test "$(docker inspect -f '{{.State.ExitCode}}' msn-full-app-smoke)" = 0

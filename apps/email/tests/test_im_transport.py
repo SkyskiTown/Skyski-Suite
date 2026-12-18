@@ -38,3 +38,10 @@ def test_transport_does_not_follow_redirect_or_retry(monkeypatch):
     assert len(calls)==1
     assert calls[0][1]["allow_redirects"] is False
     assert calls[0][2] is False
+
+def test_selfhost_contract():
+    from pydantic import ValidationError
+    assert im.Send(platform="selfhost",address="peer@example.invalid",body="hello").model_dump()["platform"]=="selfhost"
+    assert im.Grant(platform="selfhost",address="peer@example.invalid",user_id=1,allowed=True,expected_revision=0).platform=="selfhost"
+    with pytest.raises(ValidationError):
+        im.Contact(platform="unknown",address="peer@example.invalid")

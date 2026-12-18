@@ -1,6 +1,7 @@
 """Full deployed Email app + actual Bridge API, no live external providers."""
 import http.cookiejar
 import json
+import os
 import subprocess
 import time
 import urllib.error
@@ -8,7 +9,8 @@ import urllib.request
 
 BASE="http://localhost:8080"
 PW="integration-only-password-12345"
-EP={"platform":"escargot","address":"peer@example.invalid"}
+EP={"platform":os.environ.get("BRIDGE_TEST_PLATFORM","escargot"),"address":"peer@example.invalid"}
+assert EP["platform"] in ("escargot","selfhost")
 BRIDGE="msn-full-app-smoke"
 
 def client():
@@ -48,7 +50,7 @@ def bridge_state():
 def seed_contact():
     docker("exec",BRIDGE,"python","-c",
         "import os,json,urllib.request; req=urllib.request.Request('http://127.0.0.1:8765/v1/admin/contact',"
-        "data=json.dumps({'platform':'escargot','address':'peer@example.invalid','room':'ci','enabled':True}).encode(),"
+        f"data=json.dumps({dict(EP,room='ci',enabled=True)!r}).encode(),"
         "headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ['BRIDGE_ADMIN_KEY']}); "
         "assert urllib.request.urlopen(req,timeout=5).status==201")
 

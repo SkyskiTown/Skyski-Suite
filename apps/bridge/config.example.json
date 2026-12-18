@@ -1,5 +1,22 @@
 {
   "data_dir": "data",
+  "selfhost": {
+    "enabled": false,
+    "allow_legacy_tcp": false,
+    "account": "bot@example.invalid",
+    "notification_hosts": [
+      "ns.msn.example.invalid"
+    ],
+    "notification_address": "ns.msn.example.invalid:1863",
+    "switchboard_hosts": [
+      "sb.msn.example.invalid"
+    ],
+    "auth_host": "login.msn.example.invalid",
+    "auth_url": "https://login.msn.example.invalid/login2.srf",
+    "product_id": "REPLACE_WITH_VERIFIED_CLIENT_ID",
+    "version": "MSNP8",
+    "server_domain": "msn.example.invalid"
+  },
   "escargot": {
     "enabled": false,
     "allow_legacy_tcp": false,

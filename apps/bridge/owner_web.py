@@ -84,7 +84,7 @@ def dashboard(bridge,csrf,message=""):
     labels={"connecting":"正在连接", "authenticated":"已认证（未验证投递）", "retrying":"正在重连", "cleanup_failed":"连接清理异常", "stopped":"已停止", "stale":"状态过期", "unknown":"尚无记录"}
     token=hidden("csrf",csrf)
     grant_token=token+hidden("expected_revision",revision)
-    platforms='<label>平台<select name="platform"><option>escargot</option><option>crosstalk</option><option>telegram</option></select></label>'
+    platforms='<label>平台<select name="platform"><option value="selfhost">自建 MSN</option><option>escargot</option><option>crosstalk</option><option>telegram</option></select></label>'
     addr='<label>联系人地址<input name="address" required maxlength="256"></label>'
     body='<header><h1>Skyski MSN Bridge</h1><form method="post" action="/logout">'+token+'<button>退出登录</button></form></header>'
     body+='<p class="muted">所有者管理 · 本机开发版 · 消息队列并非实时连接状态</p><p role="status">'+esc(message)+'</p>'

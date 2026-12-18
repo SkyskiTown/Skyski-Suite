@@ -510,7 +510,7 @@ async function showRuleForm(r=null){if(!await leaveEditor())return;let users=awa
 
 
 // Instant messaging shares the existing authenticated workspace and theme.
-const imPlatform=p=>({escargot:'Escargot',crosstalk:'CrossTalk',telegram:'Telegram'})[p]||p;
+const imPlatform=p=>({selfhost:'自建 MSN',escargot:'Escargot',crosstalk:'CrossTalk',telegram:'Telegram'})[p]||p;
 const imStatus=s=>({pending:'排队中',sending:'发送中',sent:'已获投递确认',failed:'发送失败',unknown:'结果未知，请勿直接重发',cancelled:'已取消'})[s]||s;
 const sameIM=(a,b)=>!!a&&!!b&&a.platform===b.platform&&a.address===b.address;
 async function loadIMList(root,valid){

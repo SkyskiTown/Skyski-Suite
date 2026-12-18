@@ -20,7 +20,7 @@ class StatusTests(unittest.TestCase):
         self.now += STALE_AFTER + 1
         self.status.heartbeat(["escargot"])
         self.assertEqual(self.status.snapshot(), {
-            "escargot": "authenticated", "crosstalk": "stale", "telegram": "unknown"})
+            "selfhost": "unknown", "escargot": "authenticated", "crosstalk": "stale", "telegram": "unknown"})
 
     def test_stopped_and_clock_rollback(self):
         self.status.report("telegram", "stopped")

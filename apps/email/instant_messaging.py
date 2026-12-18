@@ -10,7 +10,7 @@ import requests
 from fastapi import Depends,HTTPException,Request
 from pydantic import BaseModel,Field,ConfigDict,StrictBool,StrictInt
 
-Platform=Literal["escargot","crosstalk","telegram"]
+Platform=Literal["selfhost","escargot","crosstalk","telegram"]
 class Contact(BaseModel):
     model_config=ConfigDict(extra="forbid")
     platform:Platform
