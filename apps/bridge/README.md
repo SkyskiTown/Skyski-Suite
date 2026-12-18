@@ -1,6 +1,6 @@
 # Skyski-MSN-Bridge
 
-**当前开发方向：自建 MSN，优先 `selfhost`。** 参见 [新开发计划](../../docs/SELFHOST-MSN.md)。以下原有第三方服务内容均为历史记录，不再是默认发展路线。服务端尚未选定，不能直接公开部署。
+**当前开发方向：自建 MSN，优先 `selfhost`。** 参见 [新开发计划](../../docs/SELFHOST-MSN.md)。以下原有第三方服务内容均为历史记录，不再是默认发展路线。已选定 CrossTalk 自建方向；服务端源码、许可证及独立部署尚未验收，不能直接公开部署。
 
 当前 develop 进度 (2026-12-17)：实验性 Python Bridge 已有独立平台工作器、SQLite 路由及投递、本机所有者管理界面和 Email 内部 API。运行状态 CI 已通过 (50057603836)。本轮新增整用户撤权，测试待 CI；Email 停用联动、Windows 原生及 Docker 部署、真实服务和生产安全验收仍未完成。以下旧计划仅作历史参考，不代表当前仓库状态。详见 docs/development.md、docs/internal-api.md。无正式版本。
 
